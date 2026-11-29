@@ -13,6 +13,19 @@ export function pointTime(
   );
 }
 
+/**
+ * 「ピッチ点を追加」で最後に足す点の時刻（ノート先頭からの ms）。ノートの外や表示範囲の外に出しにくいよう、
+ * 最後の点とノートの終わりの中間に置く。最後の点がすでにノートの終わり以降にある時は 100 ms 後ろに置く。
+ * 点が無ければノートの先頭に置く
+ */
+export function appendedPointTime(points: readonly PitchPoint[], noteEndMs: number): number {
+  const last = points.at(-1);
+  if (!last) return 0;
+  if (last.x >= noteEndMs) return last.x + 100;
+  // 端数のある点でも、最後の点より前・ノートの終わりより後ろにならないよう丸めた値を収める
+  return Math.min(noteEndMs, Math.max(last.x, Math.round((last.x + noteEndMs) / 2)));
+}
+
 /** 隣接点を追い越さないように位置を制限する。 */
 export function clampPointTime(points: readonly PitchPoint[], index: number, x: number): number {
   return Math.max(points[index - 1]?.x ?? -Infinity, Math.min(points[index + 1]?.x ?? Infinity, x));

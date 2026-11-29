@@ -18,7 +18,7 @@ import { TimeAxis } from "../../lib/ustx/time-axis";
 import type { PitchPoint, RawNote, Tempo, Vibrato } from "../../lib/ustx/types";
 import { useEditStore } from "../../stores/edit-store";
 import { useSelectionStore } from "../../stores/selection-store";
-import { clampPointTime, pointTime } from "./manual-pitch";
+import { appendedPointTime, clampPointTime, pointTime } from "./manual-pitch";
 import {
   centsToY,
   drawingOrigin,
@@ -669,9 +669,20 @@ export function useManualPitch(
           variant="outline"
           disabled={!editable}
           onClick={() => {
+            // 最後の点とノートの終わりの中間に、最後の点と同じ高さで足す（曲線の形を変えずに点だけ増やす）
+            const noteEnd = pointTime(
+              axis,
+              part.position,
+              target.position,
+              target.position + target.duration,
+            );
             const data = [
               ...pitch.data,
-              { x: (pitch.data.at(-1)?.x ?? -100) + 100, y: 0, shape: "io" as const },
+              {
+                x: appendedPointTime(pitch.data, noteEnd),
+                y: displayed.at(-1)?.y ?? 0,
+                shape: "io" as const,
+              },
             ];
             if (!apply({ ...pitch, data }, "ピッチ点を追加")) return;
             setActive(data.length - 1);

@@ -1164,6 +1164,21 @@ test("ポインターがピアノロールの上にあっても、外のボタ�
   await expect(editStatus(page)).toHaveText("編集はありません");
 });
 
+test("ポインターがピアノロールの上にあっても、外の選択欄で Space を押した時は表示移動モードにならない", async ({
+  page,
+}) => {
+  await openSelectedNote(page);
+  const select = page.getByRole("combobox", { name: "ピッチ点の補間" });
+  await select.focus();
+  // 選択欄へのフォーカスでページがスクロールするため、ピアノロールを表示してからポインターを載せる
+  await roll(page).hover({ position: { x: 120, y: 60 } });
+  await expect(select).toBeFocused();
+  // select は keydown で反応し、keyup では止められないため、Space は選択欄の操作に使う
+  await page.keyboard.down(" ");
+  await expect(point(page)).toHaveCSS("pointer-events", "auto");
+  await page.keyboard.up(" ");
+});
+
 test("自動接続中の先頭点を縦にドラッグすると、高さを変えられない理由を案内する", async ({
   page,
 }) => {

@@ -129,7 +129,11 @@ export function renderPartPitch(part: VoicePart, timeAxis: TimeAxis): PitchCurve
   );
   const startTick =
     Math.floor(Math.max(firstX - LEADING_TICKS, -part.position) / PITCH_INTERVAL) * PITCH_INTERVAL;
-  const endTick = notes.reduce((max, n) => Math.max(max, n.position + n.duration), 0);
+  // 終わりも同じく、最後のノートより後ろにある点（追加した点など）まで計算し、点の下に曲線が無い状態を作らない
+  const endTick = pointsByNote.reduce(
+    (max, pts) => pts.reduce((m, p) => Math.max(m, p.x), max),
+    notes.reduce((max, n) => Math.max(max, n.position + n.duration), 0),
+  );
   const length = Math.floor((endTick - startTick) / PITCH_INTERVAL) + 1;
   const pitches = new Float64Array(length);
   const xAt = (i: number) => startTick + i * PITCH_INTERVAL;

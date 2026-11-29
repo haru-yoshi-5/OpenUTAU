@@ -184,6 +184,21 @@ describe("renderPartPitch", () => {
     expect(unsorted.startTick).toBeLessThanOrEqual(0);
   });
 
+  it("最後のノートの終わりより後ろにある点まで、ピッチカーブを計算する", () => {
+    // 120BPM の 480 tick（500 ms）のノートに、1000 ms（960 tick）の点がある
+    const pitch = {
+      data: [
+        { x: 0, y: 0, shape: "io" as const },
+        { x: 1000, y: 20, shape: "l" as const },
+      ],
+      snap_first: false,
+    };
+    const c = render(part([note(0, 480, 60, { pitch })]), axis);
+    const value = sampleAt(c, 900);
+    expect(Number.isNaN(value)).toBe(false);
+    expect(value).toBeGreaterThan(6000);
+  });
+
   it("後のノートの点が先頭ノートより前にあっても、その点から計算を始める", () => {
     const far = {
       data: [{ x: -2000, y: 0, shape: "io" as const }],

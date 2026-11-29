@@ -77,6 +77,12 @@ const isOutsideFocus = (target: EventTarget | null, roll: HTMLElement | null) =>
   target !== document.documentElement &&
   !roll?.contains(target);
 
+/** Space の keyup でクリックされる部品（ボタン・チェックボックス・ラジオ）か。keyup で止めれば操作させずに済む */
+const activatesOnKeyUp = (target: EventTarget | null) =>
+  target instanceof HTMLButtonElement ||
+  (target instanceof HTMLInputElement &&
+    ["checkbox", "radio", "button", "submit", "reset"].includes(target.type));
+
 export function useRollGestures({ containerRef, part, bars, maxDuration, cam, scrollBy }: Options) {
   const gesture = useRef<Gesture | null>(null);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
@@ -103,8 +109,10 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
         // ピアノロールの外の部品（ボタン・チェックボックスなど）にフォーカスがある時は、
         // ポインターが外にあれば、Space はその部品の操作に使う。
         // ポインターがピアノロールの上にあれば表示の移動にも使えるようにするが、既定の動作は止めない。
-        // Space を押しただけ（キーボードでの操作）なら部品を操作し、ドラッグで表示を移動した時だけ押させない
-        if (!containerRef.current?.matches(":hover")) return;
+        // Space を押しただけ（キーボードでの操作）なら部品を操作し、ドラッグで表示を移動した時だけ押させない。
+        // keyup で操作される部品（ボタン・チェックボックス）に限る。select や role で作った部品などは
+        // keydown で反応し、後から止められないため、Space はその部品の操作に使う
+        if (!containerRef.current?.matches(":hover") || !activatesOnKeyUp(e.target)) return;
         outsideSpace.current ??= "armed";
       }
       setSpaceHeld(true);
