@@ -16,7 +16,7 @@ import { clamp, sortPitchPoints, sortPoints } from "../../lib/ustx/normalize";
 import { adjustedTone, effectivePitchPoints, renderPartPitch } from "../../lib/ustx/pitch";
 import { TimeAxis } from "../../lib/ustx/time-axis";
 import type { PitchPoint, RawNote, Tempo, Vibrato } from "../../lib/ustx/types";
-import { useEditStore } from "../../stores/edit-store";
+import { historyStep, useEditStore } from "../../stores/edit-store";
 import { useSelectionStore } from "../../stores/selection-store";
 import { appendedPointTime, clampPointTime, pointTime } from "./manual-pitch";
 import {
@@ -747,7 +747,10 @@ export function useManualPitch(
             className="size-4 align-middle"
             checked={pitch.snap_first}
             disabled={!editable || !pitch.data.length}
-            onChange={(e) =>
+            onChange={(e) => {
+              // 付け直すと先頭点の高さが前のノートとの音高差に置き換わり、曲線が変わる。先頭点が見えない時は
+              // ほかの点の編集と同じく止める（外す時は今の高さで固定するため、曲線は変わらない）
+              if (e.target.checked && isHidden(0)) return;
               apply(
                 {
                   ...pitch,
@@ -760,8 +763,8 @@ export function useManualPitch(
                       : pitch.data,
                 },
                 "先頭点の自動接続を変更",
-              )
-            }
+              );
+            }}
           />{" "}
           先頭点を前のノートに接続
         </label>
@@ -827,7 +830,9 @@ function VibratoInput({
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   /** 確定前の入力を「やり直す」「元に戻す」で取り消した時の、その操作（案内に使う） */
-  const [dropped, setDropped] = useState<"元に戻した" | "やり直した" | null>(null);
+  const [dropped, setDropped] = useState<
+    "元に戻した" | "やり直した" | "編集の履歴が変わった" | null
+  >(null);
   // 確定前の入力。Enter・Tab で確定する前に入力欄が消えた場合（別のノートを選んだ時など）も確定させる
   const pending = useRef<string | null>(null);
   const commitRef = useRef(onCommit);
@@ -955,8 +960,11 @@ function VibratoInput({
       const lost = isNumberText(text) && Number(text) !== valueRef.current;
       discardRef.current();
       if (lost) {
-        // 元に戻すと、戻した編集がやり直しの履歴に積まれる
-        setDropped(state.redoStack.length > prev.redoStack.length ? "元に戻した" : "やり直した");
+        // 読み込み直しや別の編集の記録で履歴が変わった時は、元に戻す・やり直しのどちらとも言わない
+        const step = historyStep(state, prev);
+        setDropped(
+          step === "undo" ? "元に戻した" : step === "redo" ? "やり直した" : "編集の履歴が変わった",
+        );
       }
     });
     // 確定前の入力は記録済みの編集に含まれず、ページを閉じる前の確認の対象にならないため、ここで確認を出す

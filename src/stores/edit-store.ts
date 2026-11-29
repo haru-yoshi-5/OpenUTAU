@@ -79,6 +79,28 @@ function withChanges(
   return next;
 }
 
+type History = Pick<EditState, "undoStack" | "redoStack">;
+
+/**
+ * 履歴の変化が元に戻す・やり直しのどちらによるものかを調べる。新しい編集の記録や reset（読み込み・破棄）
+ * による変化は、どちらでもない（null）
+ */
+export function historyStep(state: History, prev: History): "undo" | "redo" | null {
+  if (
+    state.redoStack.length === prev.redoStack.length + 1 &&
+    state.redoStack.at(-1) === prev.undoStack.at(-1)
+  ) {
+    return "undo";
+  }
+  if (
+    state.redoStack.length === prev.redoStack.length - 1 &&
+    state.undoStack.at(-1) === prev.redoStack.at(-1)
+  ) {
+    return "redo";
+  }
+  return null;
+}
+
 export const useEditStore = create<EditState>()((set, get) => ({
   originals: null,
   edits: new Map(),

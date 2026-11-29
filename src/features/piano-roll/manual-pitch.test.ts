@@ -25,7 +25,8 @@ describe("手動ピッチ点の座標", () => {
     expect(appendedPointTime([], 500)).toBe(0);
     // 最後の点がノートの終わり以降なら、100 ms 後ろ
     expect(appendedPointTime(at(0, 600), 500)).toBe(700);
-    // 端数があっても、最後の点より前・ノートの終わりより後ろにならない
-    expect(appendedPointTime(at(37.3), 37.6)).toBe(37.3);
+    // 丸めると最後の点に重なる時は、丸めずに中間に置く
+    expect(appendedPointTime(at(37.3), 38)).toBe(38);
+    expect(appendedPointTime(at(37.3), 37.6)).toBeCloseTo(37.45);
   });
 });

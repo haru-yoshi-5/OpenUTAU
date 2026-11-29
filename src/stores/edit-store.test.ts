@@ -5,7 +5,7 @@ import { type NoteEdit, noteKey } from "../lib/ustx/edits";
 import { UstxError } from "../lib/ustx/errors";
 import { loadUstx } from "../lib/ustx/load";
 import type { Vibrato } from "../lib/ustx/types";
-import { HISTORY_LIMIT, useEditStore } from "./edit-store";
+import { HISTORY_LIMIT, historyStep, useEditStore } from "./edit-store";
 
 const store = useEditStore;
 // デモの先頭 2 ノート（0:0・0:1）は、ビブラートの長さが 0 で、ほかは既定値
@@ -43,6 +43,27 @@ describe("useEditStore", () => {
     store.getState().redo();
     expect(store.getState().edits.get(a)).toEqual(withVibrato(75));
     expect(store.getState().undoStack).toHaveLength(1);
+  });
+
+  it("履歴の変化が元に戻す・やり直しのどちらによるものかを見分ける", () => {
+    const step = (action: () => void) => {
+      const prev = store.getState();
+      action();
+      return historyStep(store.getState(), prev);
+    };
+    expect(step(() => store.getState().apply("1 回目", [{ key: a, after: withVibrato(50) }]))).toBe(
+      null,
+    );
+    expect(step(() => store.getState().undo())).toBe("undo");
+    expect(step(() => store.getState().redo())).toBe("redo");
+    store.getState().undo();
+    // 新しい編集の記録でやり直しの履歴が消えても、やり直しとはみなさない
+    expect(step(() => store.getState().apply("2 回目", [{ key: b, after: withVibrato(60) }]))).toBe(
+      null,
+    );
+    store.getState().undo();
+    // 読み込み直し・破棄（reset）もどちらでもない
+    expect(step(() => store.getState().reset(source))).toBe(null);
   });
 
   it("複数ノートへの変更を 1 回の Undo でまとめて戻す", () => {

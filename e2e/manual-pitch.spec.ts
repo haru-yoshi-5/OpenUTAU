@@ -689,6 +689,27 @@ test("Delete で点を消した後、表示範囲の外の点にはフォーカ�
   await expect(roll(page)).toBeFocused();
 });
 
+test("先頭点が表示範囲の外にある時は、自動接続を付け直せない", async ({ page }) => {
+  await openSelectedNote(page);
+  const snap = page.getByRole("checkbox", { name: "先頭点を前のノートに接続" });
+  // 外す時は今の高さで固定するため曲線は変わらず、見えていなくても外せる
+  await snap.uncheck();
+  await expect(editStatus(page)).toHaveText("1 個のノートを編集中");
+  const first = page.getByRole("button", { name: "ピッチ点 1", exact: true });
+  const box = (await roll(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (const dy of [-3000, 3000]) {
+    await page.mouse.wheel(0, dy);
+    const after = await first.boundingBox();
+    if (after && (after.y + after.height < box.y || after.y > box.y + box.height)) break;
+  }
+  await expect(first).toHaveAttribute("tabindex", "-1");
+  await snap.click();
+  await expect(page.getByText(/表示範囲の外の点は編集できません/)).toBeVisible();
+  await expect(snap).not.toBeChecked();
+  await expect(editStatus(page)).toHaveText("1 個のノートを編集中");
+});
+
 test("「ピッチカーブを表示」がオフの間は、パネルからもピッチ点を編集できない", async ({ page }) => {
   await openSelectedNote(page);
   await page.getByRole("checkbox", { name: "ピッチカーブを表示" }).uncheck();

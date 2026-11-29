@@ -22,8 +22,10 @@ export function appendedPointTime(points: readonly PitchPoint[], noteEndMs: numb
   const last = points.at(-1);
   if (!last) return 0;
   if (last.x >= noteEndMs) return last.x + 100;
-  // 端数のある点でも、最後の点より前・ノートの終わりより後ろにならないよう丸めた値を収める
-  return Math.min(noteEndMs, Math.max(last.x, Math.round((last.x + noteEndMs) / 2)));
+  // 整数に丸めると最後の点と同じ位置（重なって選べない）やノートの外になる時は、丸めずに中間に置く
+  const middle = (last.x + noteEndMs) / 2;
+  const rounded = Math.round(middle);
+  return rounded > last.x && rounded <= noteEndMs ? rounded : middle;
 }
 
 /** 隣接点を追い越さないように位置を制限する。 */
