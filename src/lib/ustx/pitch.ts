@@ -182,6 +182,8 @@ export function renderPartPitch(part: VoicePart, timeAxis: TimeAxis): PitchCurve
       startTick,
       Math.floor((ownFirst - LEADING_TICKS) / PITCH_INTERVAL) * PITCH_INTERVAL,
     );
+    // 伸ばす高さは保存順の先頭の点の y にする。OpenUtau は保存順のまま補間するため、時間順でない点でも
+    // 手前の区間は保存順の先頭の点の高さになる（最も早い点の高さではない）
     if (noteIdx === 0 && pts[0].x > lead) {
       pts.unshift({ x: lead, y: pts[0].y, shape: "io" });
     } else if (pts[0].x > note.position) {

@@ -602,7 +602,8 @@ export function useManualPitch(
           cancel();
           if (valid && g.moved) apply(next, "ピッチ点を移動");
           // 自動接続中の先頭点を縦に動かそうとした時は、キー操作と同じく黙って無視せず理由を出す
-          if (g.moved && g.index === 0 && g.pitch.snap_first) {
+          // （移動を捨てたドラッグでは出さない）
+          if (valid && g.moved && g.index === 0 && g.pitch.snap_first) {
             const at = locate(e.clientX, e.clientY, g);
             if (at && Math.abs(at.height - g.startHeight) >= 0.5) setNotice(SNAP_NOTICE);
           }

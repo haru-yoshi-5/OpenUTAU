@@ -631,6 +631,8 @@ async function delayedTap(page: Page, name: string) {
   const init = { bubbles: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
   await button.dispatchEvent("pointerdown", { ...init, pointerType: "touch" });
   await button.dispatchEvent("pointerup", { ...init, pointerType: "touch" });
+  // UI の変化を待つのではなく、タップの click が pointerup から間を置いて（別のタスクで）届く入力を再現する。
+  // この後の確認は再試行する expect で行うため、遅い環境でも早すぎる確認にはならない
   await page.waitForTimeout(150);
   await button.evaluate((el) => (el as HTMLButtonElement).click());
 }
