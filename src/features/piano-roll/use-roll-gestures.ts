@@ -66,20 +66,65 @@ const isTextInput = (target: EventTarget | null) =>
     target instanceof HTMLTextAreaElement ||
     (target instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(target.type)));
 
+/**
+ * ピアノロールの外の要素にフォーカスがあるか。keydown の target はフォーカスのある要素なので、
+ * ボタン・チェックボックス・role で作った部品（switch・tab など）をまとめて判定できる。
+ * 何もフォーカスしていない（body）ときは、ピアノロールの表示移動に使う
+ */
+const isOutsideFocus = (target: EventTarget | null, roll: HTMLElement | null) =>
+  target instanceof Element &&
+  target !== document.body &&
+  target !== document.documentElement &&
+  !roll?.contains(target);
+
+/** Space の keyup でクリックされる部品（ボタン・チェックボックス・ラジオ）か。keyup で止めれば操作させずに済む */
+const activatesOnKeyUp = (target: EventTarget | null) =>
+  target instanceof HTMLButtonElement ||
+  (target instanceof HTMLInputElement &&
+    ["checkbox", "radio", "button", "submit", "reset"].includes(target.type));
+
 export function useRollGestures({ containerRef, part, bars, maxDuration, cam, scrollBy }: Options) {
   const gesture = useRef<Gesture | null>(null);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [panning, setPanning] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
+  /** 外の部品にフォーカスがあるまま押した Space。表示の移動に使ったら "used" にする */
+  const outsideSpace = useRef<"armed" | "used" | null>(null);
   const { select, selectBars } = useSelectionStore.getState();
 
   // Space を押している間は、左ドラッグを表示の移動にする
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== " " || isTextInput(e.target)) return;
-      setSpaceHeld(e.type === "keydown");
+      if (e.key !== " ") return;
+      if (e.type === "keyup") {
+        // 外の部品（ボタンなど）は keyup でクリックされるため、実際に表示の移動に使った Space では押させない
+        if (outsideSpace.current === "used") e.preventDefault();
+        outsideSpace.current = null;
+        setSpaceHeld(false);
+        return;
+      }
+      // 文字の入力欄では、Space は文字の入力に使う
+      if (isTextInput(e.target)) return;
+      if (isOutsideFocus(e.target, containerRef.current)) {
+        // ピアノロールの外の部品（ボタン・チェックボックスなど）にフォーカスがある時は、
+        // ポインターが外にあれば、Space はその部品の操作に使う。
+        // ポインターがピアノロールの上にあれば表示の移動にも使えるようにするが、既定の動作は止めない。
+        // Space を押しただけ（キーボードでの操作）なら部品を操作し、ドラッグで表示を移動した時だけ押させない。
+        // keyup で操作される部品（ボタン・チェックボックス）に限る。select や role で作った部品などは
+        // keydown で反応し、後から止められないため、Space はその部品の操作に使う
+        if (!containerRef.current?.matches(":hover") || !activatesOnKeyUp(e.target)) return;
+        outsideSpace.current ??= "armed";
+      } else if (!containerRef.current?.contains(e.target as Node)) {
+        // どこにもフォーカスが無い（body）時、ポインターがピアノロールの上なら Space の既定動作（ページの
+        // スクロール）を止める。外にあれば、これまでどおりページのスクロールにも使える
+        if (containerRef.current?.matches(":hover")) e.preventDefault();
+      }
+      setSpaceHeld(true);
     };
-    const onBlur = () => setSpaceHeld(false);
+    const onBlur = () => {
+      outsideSpace.current = null;
+      setSpaceHeld(false);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
@@ -88,7 +133,7 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [containerRef]);
 
   /** 描画領域（鍵盤・ルーラーを除く）の左上を原点とした座標 */
   const localPoint = (e: PointerEvent) => {
@@ -157,6 +202,7 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
     }
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
+      if (e.button === 0 && outsideSpace.current) outsideSpace.current = "used";
       start(e, { kind: "pan", id, x: e.clientX, y: e.clientY });
       setPanning(true);
       return;

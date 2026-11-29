@@ -5,7 +5,7 @@ import { type NoteEdit, noteKey } from "../lib/ustx/edits";
 import { UstxError } from "../lib/ustx/errors";
 import { loadUstx } from "../lib/ustx/load";
 import type { Vibrato } from "../lib/ustx/types";
-import { HISTORY_LIMIT, useEditStore } from "./edit-store";
+import { HISTORY_LIMIT, historyStep, useEditStore } from "./edit-store";
 
 const store = useEditStore;
 // デモの先頭 2 ノート（0:0・0:1）は、ビブラートの長さが 0 で、ほかは既定値
@@ -45,6 +45,27 @@ describe("useEditStore", () => {
     expect(store.getState().undoStack).toHaveLength(1);
   });
 
+  it("履歴の変化が元に戻す・やり直しのどちらによるものかを見分ける", () => {
+    const step = (action: () => void) => {
+      const prev = store.getState();
+      action();
+      return historyStep(store.getState(), prev);
+    };
+    expect(step(() => store.getState().apply("1 回目", [{ key: a, after: withVibrato(50) }]))).toBe(
+      null,
+    );
+    expect(step(() => store.getState().undo())).toBe("undo");
+    expect(step(() => store.getState().redo())).toBe("redo");
+    store.getState().undo();
+    // 新しい編集の記録でやり直しの履歴が消えても、やり直しとはみなさない
+    expect(step(() => store.getState().apply("2 回目", [{ key: b, after: withVibrato(60) }]))).toBe(
+      null,
+    );
+    store.getState().undo();
+    // 読み込み直し・破棄（reset）もどちらでもない
+    expect(step(() => store.getState().reset(source))).toBe(null);
+  });
+
   it("複数ノートへの変更を 1 回の Undo でまとめて戻す", () => {
     store.getState().apply("一括", [
       { key: a, after: withVibrato(50) },
@@ -74,6 +95,66 @@ describe("useEditStore", () => {
     expect(store.getState().edits.has(a)).toBe(false);
     store.getState().undo();
     expect(store.getState().edits.get(a)).toEqual(withVibrato(50));
+  });
+
+  it("mergeId が同じなら、直前の同じ名前・同じノートの操作と 1 つにまとめる", () => {
+    store.getState().apply("ビブラート", [{ key: a, after: withVibrato(10) }]);
+    store.getState().apply("移動", [{ key: b, after: withVibrato(20) }], { mergeId: "x" });
+    store.getState().apply("移動", [{ key: b, after: withVibrato(30) }], { mergeId: "x" });
+    store.getState().apply("移動", [{ key: b, after: withVibrato(40) }], { mergeId: "x" });
+    expect(store.getState().undoStack.map((c) => c.label)).toEqual(["ビブラート", "移動"]);
+    expect(store.getState().edits.get(b)).toEqual(withVibrato(40));
+    store.getState().undo();
+    expect(store.getState().edits.has(b)).toBe(false);
+    expect(store.getState().edits.get(a)).toEqual(withVibrato(10));
+  });
+
+  it("mergeId・名前のどちらかが違えば別の操作にし、元に戻ったら履歴から消す", () => {
+    store.getState().apply("移動", [{ key: a, after: withVibrato(10) }], { mergeId: "x" });
+    store.getState().apply("別", [{ key: b, after: withVibrato(20) }], { mergeId: "x" });
+    store.getState().apply("別", [{ key: b, after: withVibrato(30) }], { mergeId: "y" });
+    expect(store.getState().undoStack).toHaveLength(3);
+    store.getState().apply("別", [{ key: b, after: withVibrato(20) }], { mergeId: "y" });
+    expect(store.getState().undoStack.map((c) => c.label)).toEqual(["移動", "別"]);
+  });
+
+  it("同じ長押しなら、途中で一部のノートが元の値に戻っても 1 つの操作にまとめる", () => {
+    const both = (va: number, vb: number) => [
+      { key: a, after: withVibrato(va) },
+      { key: b, after: withVibrato(vb) },
+    ];
+    store.getState().apply("移動", both(10, 10), { mergeId: "x" });
+    // a だけ元の値（差分なし）に戻す。a の変更は「変わらない」として渡されない
+    store.getState().apply(
+      "移動",
+      [
+        { key: a, after: undefined },
+        { key: b, after: withVibrato(20) },
+      ],
+      {
+        mergeId: "x",
+      },
+    );
+    store.getState().apply("移動", both(30, 30), { mergeId: "x" });
+    expect(store.getState().undoStack).toHaveLength(1);
+    expect(store.getState().edits.get(a)).toEqual(withVibrato(30));
+    store.getState().undo();
+    expect(store.getState().edits.size).toBe(0);
+    // 全部のノートが元の値に戻ったら、操作ごと履歴から消す
+    store.getState().redo();
+    store.getState().apply("移動", both(40, 40), { mergeId: "y" });
+    store.getState().apply("移動", both(30, 30), { mergeId: "y" });
+    expect(store.getState().undoStack).toHaveLength(1);
+  });
+
+  it("Undo の後は、同じ mergeId でも取り消した操作の前の操作とはまとめない", () => {
+    store.getState().apply("移動", [{ key: a, after: withVibrato(10) }]);
+    store.getState().apply("移動", [{ key: a, after: withVibrato(20) }], { mergeId: "x" });
+    store.getState().undo();
+    store.getState().apply("移動", [{ key: a, after: withVibrato(30) }], { mergeId: "x" });
+    expect(store.getState().undoStack).toHaveLength(2);
+    store.getState().undo();
+    expect(store.getState().edits.get(a)).toEqual(withVibrato(10));
   });
 
   it("値が変わらない変更は履歴に積まない", () => {
