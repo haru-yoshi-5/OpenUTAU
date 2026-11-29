@@ -97,6 +97,10 @@ interface AbsPoint {
   shape: PitchShape;
 }
 
+/** 点の x の最小値（点が無ければ init） */
+const minX = (pts: readonly AbsPoint[], init: number) =>
+  pts.reduce((m, p) => Math.min(m, p.x), init);
+
 /**
  * パート全体のピッチカーブを計算する。OpenUtau の RenderPhrase と同じ順序で
  * 「ノート音高のステップ → ビブラート → ピッチ点 → PITD カーブ」を重ねる。
@@ -123,10 +127,7 @@ export function renderPartPitch(part: VoicePart, timeAxis: TimeAxis): PitchCurve
 
   // 最も早い点から計算する。時間順に並んでいない点や、後のノートの点が先頭ノートより前にある
   // （大きく左へ動かした）こともあるため、保存順の先頭や先頭ノートの点だけでは決めない
-  const firstX = pointsByNote.reduce(
-    (min, pts) => pts.reduce((m, p) => Math.min(m, p.x), min),
-    notes[0].position,
-  );
+  const firstX = pointsByNote.reduce((min, pts) => minX(pts, min), notes[0].position);
   const startTick =
     Math.floor(Math.max(firstX - LEADING_TICKS, -part.position) / PITCH_INTERVAL) * PITCH_INTERVAL;
   // 終わりは OpenUtau と同じく最後のノートの終わりまで（その後ろの点は音に影響しない）。
@@ -175,12 +176,10 @@ export function renderPartPitch(part: VoicePart, timeAxis: TimeAxis): PitchCurve
     }
     // 先頭ノートは、自身の手前（LEADING_TICKS）まで先頭の点の高さで伸ばす。計算の開始位置（後のノートの点で
     // 早まることがある）まで伸ばすと、後のノートの点の区間に先頭ノートのずれまで重なってしまう
-    // （時間順に並んでいない点もあるため、保存順の先頭ではなく最も早い点から決める）
-    // （計算の開始位置と同じく、計算間隔に揃える）
-    const ownFirst = pts.reduce((m, p) => Math.min(m, p.x), note.position);
+    // （時間順に並んでいない点もあるため、保存順の先頭ではなく最も早い点から決め、計算間隔に揃える）
     const lead = Math.max(
       startTick,
-      Math.floor((ownFirst - LEADING_TICKS) / PITCH_INTERVAL) * PITCH_INTERVAL,
+      Math.floor((minX(pts, note.position) - LEADING_TICKS) / PITCH_INTERVAL) * PITCH_INTERVAL,
     );
     // 伸ばす高さは保存順の先頭の点の y にする。OpenUtau は保存順のまま補間するため、時間順でない点でも
     // 手前の区間は保存順の先頭の点の高さになる（最も早い点の高さではない）

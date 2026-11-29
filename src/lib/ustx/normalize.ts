@@ -31,9 +31,7 @@ export function normalizePitch(pitch: RawNote["pitch"]): RawNote["pitch"] {
   if (pitch.snap_first && data.length === 0) {
     invalidEdit("ピッチ点をすべて削除することはできません（OpenUtau で開けなくなるため）。");
   }
-  // Array.prototype.sort は安定ソートなので、同じ x の点は元の順序を保つ
-  data.sort((a, b) => a.x - b.x);
-  return { data, snap_first: pitch.snap_first };
+  return { data: sortPoints(data), snap_first: pitch.snap_first };
 }
 
 /**

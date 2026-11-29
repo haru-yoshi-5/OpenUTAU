@@ -187,7 +187,8 @@ export function useManualPitch(
   useEffect(() => {
     const keep = keepFocus.current;
     keepFocus.current = null;
-    const index = focusAfter.current ?? (lostFocus() ? keep?.index : null);
+    // 記録が無い描画（ほとんどの描画）では、フォーカスの状態を調べない
+    const index = focusAfter.current ?? (keep && lostFocus() ? keep.index : null);
     if (index === null || index === undefined) return;
     focusAfter.current = null;
     const container = overlayRef.current;
@@ -305,8 +306,9 @@ export function useManualPitch(
   // 読み込んだ点は OpenUtau と同じく保存順のまま扱うが、編集の記録時は x の昇順に並べ替えられる。
   // 時間順に並んでいないノートは、編集の前後で前のノートに接続される点が入れ替わってしまうため、
   // 点の編集を止め、先に並べ替え（曲線の形が変わる）を 1 つの編集として確かめてもらう
-  const locked = sortPitchPoints(target.pitch) !== target.pitch;
-  const pitch = preview ?? sortPitchPoints(target.pitch);
+  const sorted = sortPitchPoints(target.pitch);
+  const locked = sorted !== target.pitch;
+  const pitch = preview ?? sorted;
   // 自動接続で高さが決まる点の番号（並べ替え後は先頭）
   const snapIndex = pitch.snap_first ? 0 : -1;
   const activeIndex = Math.min(active, pitch.data.length - 1);
@@ -570,7 +572,7 @@ export function useManualPitch(
             id: e.pointerId,
             index: i,
             // 土台はプレビューではなく記録済みのピッチにする（確定していない移動を含めないため）
-            pitch: sortPitchPoints(target.pitch),
+            pitch: sorted,
             compute: move,
             edits: useEditStore.getState().edits,
             part: part.index,
@@ -671,9 +673,7 @@ export function useManualPitch(
             variant="outline"
             className="mt-2"
             disabled={!showPitch}
-            onClick={() =>
-              record("ピッチ点を時間順に並べ替え", { pitch: sortPitchPoints(target.pitch) })
-            }
+            onClick={() => record("ピッチ点を時間順に並べ替え", { pitch: sorted })}
           >
             時間順に並べ替える
           </Button>
