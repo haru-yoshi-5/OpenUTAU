@@ -533,6 +533,25 @@ test("確定前のビブラート入力があるときにページを閉じよ�
   await dialog.dismiss();
 });
 
+test("ビブラート欄に今と同じ値を打ち直しただけなら、ページを閉じる時に確認を出さない", async ({
+  page,
+}) => {
+  await openSelectedNote(page);
+  const field = page.getByRole("spinbutton", { name: "ビブラート 長さ (%)", exact: true });
+  const value = await field.inputValue();
+  // 同じ値の fill では input イベントが起きないため、一度別の値にしてから戻す
+  await field.fill("1");
+  await field.fill(value);
+  let asked = false;
+  page.on("dialog", (dialog) => {
+    asked = true;
+    void dialog.dismiss();
+  });
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => page.isClosed()).toBe(true);
+  expect(asked).toBe(false);
+});
+
 test("確定前のビブラート入力があるときの「元に戻す」は、入力だけを取り消す", async ({ page }) => {
   await openSelectedNote(page);
   await point(page).focus();
@@ -1108,9 +1127,8 @@ test("Space を押している間は、点にフォーカスがあっても矢�
   await expect(editStatus(page)).toHaveText("編集はありません");
 });
 
-test("外のボタンにフォーカスが残っていても、ピアノロールの上なら Space で表示を移動でき、ボタンは押されない", async ({
-  page,
-}) => {
+/** 点を上キーで動かして編集済みにし、「元に戻す」にフォーカスしたまま、ポインターをピアノロールに載せる */
+async function focusUndoOverRoll(page: Page) {
   await openSelectedNote(page);
   await point(page).focus();
   await page.keyboard.press("ArrowUp");
@@ -1120,11 +1138,44 @@ test("外のボタンにフォーカスが残っていても、ピアノロー�
   // ボタンへのフォーカスでページがスクロールするため、ピアノロールを表示してからポインターを載せる
   await roll(page).hover({ position: { x: 120, y: 60 } });
   await expect(undo).toBeFocused();
+}
+
+test("外のボタンにフォーカスが残っていても、ピアノロールの上なら Space で表示を移動でき、ボタンは押されない", async ({
+  page,
+}) => {
+  await focusUndoOverRoll(page);
   await page.keyboard.down(" ");
   await expect(point(page)).toHaveCSS("pointer-events", "none");
+  // Space を押しながらドラッグして表示を移動する
+  await page.mouse.down();
+  await page.mouse.move(160, 100, { steps: 4 });
+  await page.mouse.up();
   await page.keyboard.up(" ");
-  // Space で「元に戻す」は押されない
+  // 表示の移動に使った Space では「元に戻す」は押されない
   await expect(editStatus(page)).toHaveText("1 個のノートを編集中");
+});
+
+test("ポインターがピアノロールの上にあっても、外のボタンで Space を押しただけならボタンを押せる", async ({
+  page,
+}) => {
+  await focusUndoOverRoll(page);
+  await page.keyboard.press(" ");
+  // キーボードでの操作として「元に戻す」が押される
+  await expect(editStatus(page)).toHaveText("編集はありません");
+});
+
+test("自動接続中の先頭点を縦にドラッグすると、高さを変えられない理由を案内する", async ({
+  page,
+}) => {
+  await openSelectedNote(page);
+  const box = (await page.getByRole("button", { name: "ピッチ点 1", exact: true }).boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 40, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByText(/自動接続中の先頭点は高さを変えられません/)).toBeVisible();
 });
 
 test("点をドラッグしている間に Space を押しても、ドラッグは取り消されない", async ({ page }) => {

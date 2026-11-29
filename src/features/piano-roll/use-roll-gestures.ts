@@ -82,18 +82,18 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [panning, setPanning] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
+  /** 外の部品にフォーカスがあるまま押した Space。表示の移動に使ったら "used" にする */
+  const outsideSpace = useRef<"armed" | "used" | null>(null);
   const { select, selectBars } = useSelectionStore.getState();
 
   // Space を押している間は、左ドラッグを表示の移動にする
   useEffect(() => {
-    /** ピアノロールの外の部品にフォーカスがあるまま、表示の移動に Space を使っているか */
-    let fromOutside = false;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== " ") return;
       if (e.type === "keyup") {
-        // 外の部品（ボタンなど）は keyup でクリックされるため、表示の移動に使った Space では押させない
-        if (fromOutside) e.preventDefault();
-        fromOutside = false;
+        // 外の部品（ボタンなど）は keyup でクリックされるため、実際に表示の移動に使った Space では押させない
+        if (outsideSpace.current === "used") e.preventDefault();
+        outsideSpace.current = null;
         setSpaceHeld(false);
         return;
       }
@@ -101,16 +101,16 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
       if (isTextInput(e.target)) return;
       if (isOutsideFocus(e.target, containerRef.current)) {
         // ピアノロールの外の部品（ボタン・チェックボックスなど）にフォーカスがある時は、
-        // ポインターがピアノロールの上にあれば表示の移動に使い、その部品は操作しない。
-        // ポインターが外にあれば、Space はその部品の操作に使う
+        // ポインターが外にあれば、Space はその部品の操作に使う。
+        // ポインターがピアノロールの上にあれば表示の移動にも使えるようにするが、既定の動作は止めない。
+        // Space を押しただけ（キーボードでの操作）なら部品を操作し、ドラッグで表示を移動した時だけ押させない
         if (!containerRef.current?.matches(":hover")) return;
-        e.preventDefault();
-        fromOutside = true;
+        outsideSpace.current ??= "armed";
       }
       setSpaceHeld(true);
     };
     const onBlur = () => {
-      fromOutside = false;
+      outsideSpace.current = null;
       setSpaceHeld(false);
     };
     window.addEventListener("keydown", onKey);
@@ -190,6 +190,7 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
     }
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
+      if (e.button === 0 && outsideSpace.current) outsideSpace.current = "used";
       start(e, { kind: "pan", id, x: e.clientX, y: e.clientY });
       setPanning(true);
       return;

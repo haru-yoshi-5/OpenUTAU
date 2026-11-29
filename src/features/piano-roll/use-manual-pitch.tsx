@@ -85,6 +85,10 @@ function stopDrag(drag: RefObject<Drag | null>) {
 /** ドラッグ中に点を編集しようとした時の案内 */
 const DRAG_NOTICE = "ドラッグ中は点を編集できません。離してから操作してください。";
 
+/** 自動接続中の先頭点の高さを変えようとした時の案内 */
+const SNAP_NOTICE =
+  "自動接続中の先頭点は高さを変えられません。「先頭点を前のノートに接続」を外すと編集できます。";
+
 /** ノートを切り替えた時などに、確定前のビブラートの入力を反映できなかった時の案内 */
 const LOST_NOTICE = "確定前のビブラートの入力は、反映できなかったため取り消しました。";
 
@@ -477,9 +481,7 @@ export function useManualPitch(
     const dy = (e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0) * step;
     // 自動接続中の先頭点は高さが決まっているため、上下キーでは動かない。黙って無視せず理由を出す
     if (index === snapIndex && dx === 0) {
-      setNotice(
-        "自動接続中の先頭点は高さを変えられません。「先頭点を前のノートに接続」を外すと編集できます。",
-      );
+      setNotice(SNAP_NOTICE);
       return;
     }
     const x = clampPointTime(pitch.data, index, p.x + dx);
@@ -523,9 +525,11 @@ export function useManualPitch(
         onBlur={() => {
           hold.current = null;
         }}
-        onClick={() => {
+        onClick={(e) => {
           setActive(i);
-          setNotice(null);
+          // ポインターでの操作は pointerdown で案内を消してある。ドラッグを離した後の click で
+          // 消すと、離した時に出した案内（自動接続中の先頭点など）まで消えるため、キー操作の時だけ消す
+          if (e.detail === 0) setNotice(null);
         }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -597,6 +601,11 @@ export function useManualPitch(
             selection.notes.size === 1;
           cancel();
           if (valid && g.moved) apply(next, "ピッチ点を移動");
+          // 自動接続中の先頭点を縦に動かそうとした時は、キー操作と同じく黙って無視せず理由を出す
+          if (g.moved && g.index === 0 && g.pitch.snap_first) {
+            const at = locate(e.clientX, e.clientY, g);
+            if (at && Math.abs(at.height - g.startHeight) >= 0.5) setNotice(SNAP_NOTICE);
+          }
         }}
         onPointerCancel={(e) => {
           e.stopPropagation();
@@ -941,7 +950,8 @@ function VibratoInput({
     });
     // 確定前の入力は記録済みの編集に含まれず、ページを閉じる前の確認の対象にならないため、ここで確認を出す
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!isNumberText(pending.current)) return;
+      // 今の値と同じ数値を打ち直しただけなら、失われる変更は無い
+      if (!isNumberText(pending.current) || Number(pending.current) === valueRef.current) return;
       e.preventDefault();
       // 古いブラウザは returnValue の設定で確認を出す
       e.returnValue = "";
