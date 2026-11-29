@@ -167,9 +167,20 @@ export function useManualPitch(
       useEditStore.subscribe(() => {
         const container = overlayRef.current;
         const focused = document.activeElement;
-        if (!container || !(focused instanceof HTMLButtonElement)) return;
-        const index = [...container.querySelectorAll("button")].indexOf(focused);
-        if (index >= 0) keepFocus.current = { index, section: container.closest("section") };
+        if (!container || !(focused instanceof HTMLElement)) return;
+        const section = container.closest("section");
+        const buttons = [...container.querySelectorAll("button")];
+        const index = buttons.indexOf(focused as HTMLButtonElement);
+        if (index >= 0) keepFocus.current = { index, section };
+        // パネルの部品（「時間順に並べ替える」が消える・「ピッチ点を削除」が押せなくなるなど）から
+        // フォーカスが外れた時も、選んでいる点（押せなければピアノロール）へ戻す
+        else if (focused.closest("[data-manual-pitch-panel]")) {
+          const pressed = container.querySelector('button[aria-pressed="true"]');
+          keepFocus.current = {
+            index: Math.max(0, buttons.indexOf(pressed as HTMLButtonElement)),
+            section,
+          };
+        }
       }),
     [],
   );
@@ -638,7 +649,11 @@ export function useManualPitch(
     return record("ビブラートを変更", { vibrato }, { quiet });
   };
   const controls = (
-    <section aria-label="手動ピッチ編集" className="space-y-2 rounded-lg border p-3 text-sm">
+    <section
+      aria-label="手動ピッチ編集"
+      data-manual-pitch-panel
+      className="space-y-2 rounded-lg border p-3 text-sm"
+    >
       <p>
         手動ピッチ編集：点の位置はノート先頭からのミリ秒、音高は 10 cent
         単位です。点をドラッグ、または矢印キー（横 5 ms・縦 10 cent。Shift で 10

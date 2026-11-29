@@ -114,6 +114,10 @@ export function useRollGestures({ containerRef, part, bars, maxDuration, cam, sc
         // keydown で反応し、後から止められないため、Space はその部品の操作に使う
         if (!containerRef.current?.matches(":hover") || !activatesOnKeyUp(e.target)) return;
         outsideSpace.current ??= "armed";
+      } else if (!containerRef.current?.contains(e.target as Node)) {
+        // どこにもフォーカスが無い（body）時、ポインターがピアノロールの上なら Space の既定動作（ページの
+        // スクロール）を止める。外にあれば、これまでどおりページのスクロールにも使える
+        if (containerRef.current?.matches(":hover")) e.preventDefault();
       }
       setSpaceHeld(true);
     };

@@ -268,6 +268,42 @@ test("時間順に並んでいないノートは、並べ替えるまで点を�
   await expect(point(page)).toBeDisabled();
 });
 
+test("キーボードで「時間順に並べ替える」を押しても、フォーカスを失わず点へ移る", async ({
+  page,
+}) => {
+  await openUnsortedNote(page);
+  await page.getByRole("button", { name: "時間順に並べ替える", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(editStatus(page)).toHaveText("1 個のノートを編集中");
+  await expect(page.getByRole("button", { name: "ピッチ点 1", exact: true })).toBeFocused();
+});
+
+test("自動接続中にパネルから最後の 1 点まで消しても、フォーカスを失わず残った点へ移る", async ({
+  page,
+}) => {
+  await openSelectedNote(page);
+  const remove = page.getByRole("button", { name: "ピッチ点を削除", exact: true });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(remove).toBeDisabled();
+  await expect(page.getByRole("button", { name: "ピッチ点 1", exact: true })).toBeFocused();
+});
+
+test("どこにもフォーカスが無い時、ピアノロールの上で Space を押してもページはスクロールしない", async ({
+  page,
+}) => {
+  await openSelectedNote(page);
+  await roll(page).hover({ position: { x: 120, y: 60 } });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const before = await page.evaluate(() => window.scrollY);
+  await page.keyboard.down(" ");
+  await expect(point(page)).toHaveCSS("pointer-events", "none");
+  await page.keyboard.up(" ");
+  // スクロールが起きる場合に備えて 1 フレーム待ってから比べる
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
+
 test("並べ替えた後に自動接続を外すと、接続していた先頭の点の高さを残す", async ({ page }) => {
   await openUnsortedNote(page);
   await page.getByRole("button", { name: "時間順に並べ替える", exact: true }).click();
