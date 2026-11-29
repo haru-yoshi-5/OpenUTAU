@@ -129,11 +129,9 @@ export function renderPartPitch(part: VoicePart, timeAxis: TimeAxis): PitchCurve
   );
   const startTick =
     Math.floor(Math.max(firstX - LEADING_TICKS, -part.position) / PITCH_INTERVAL) * PITCH_INTERVAL;
-  // 終わりも同じく、最後のノートより後ろにある点（追加した点など）まで計算し、点の下に曲線が無い状態を作らない
-  const endTick = pointsByNote.reduce(
-    (max, pts) => pts.reduce((m, p) => Math.max(m, p.x), max),
-    notes.reduce((max, n) => Math.max(max, n.position + n.duration), 0),
-  );
+  // 終わりは OpenUtau と同じく最後のノートの終わりまで（その後ろの点は音に影響しない）。
+  // 点の x には上限が無いため、点まで伸ばすと極端な値で巨大な配列を確保してしまう
+  const endTick = notes.reduce((max, n) => Math.max(max, n.position + n.duration), 0);
   const length = Math.floor((endTick - startTick) / PITCH_INTERVAL) + 1;
   const pitches = new Float64Array(length);
   const xAt = (i: number) => startTick + i * PITCH_INTERVAL;
@@ -175,8 +173,17 @@ export function renderPartPitch(part: VoicePart, timeAxis: TimeAxis): PitchCurve
     if (pts.length === 0) {
       pts.push({ x: note.position, y: tone, shape: "io" }, { x: noteEnd, y: tone, shape: "io" });
     }
-    if (noteIdx === 0 && pts[0].x > startTick) {
-      pts.unshift({ x: startTick, y: pts[0].y, shape: "io" });
+    // 先頭ノートは、自身の手前（LEADING_TICKS）まで先頭の点の高さで伸ばす。計算の開始位置（後のノートの点で
+    // 早まることがある）まで伸ばすと、後のノートの点の区間に先頭ノートのずれまで重なってしまう
+    // （時間順に並んでいない点もあるため、保存順の先頭ではなく最も早い点から決める）
+    // （計算の開始位置と同じく、計算間隔に揃える）
+    const ownFirst = pts.reduce((m, p) => Math.min(m, p.x), note.position);
+    const lead = Math.max(
+      startTick,
+      Math.floor((ownFirst - LEADING_TICKS) / PITCH_INTERVAL) * PITCH_INTERVAL,
+    );
+    if (noteIdx === 0 && pts[0].x > lead) {
+      pts.unshift({ x: lead, y: pts[0].y, shape: "io" });
     } else if (pts[0].x > note.position) {
       pts.unshift({ x: note.position, y: pts[0].y, shape: "io" });
     }

@@ -184,19 +184,49 @@ describe("renderPartPitch", () => {
     expect(unsorted.startTick).toBeLessThanOrEqual(0);
   });
 
-  it("最後のノートの終わりより後ろにある点まで、ピッチカーブを計算する", () => {
-    // 120BPM の 480 tick（500 ms）のノートに、1000 ms（960 tick）の点がある
+  it("最後のノートの終わりより後ろの点は、どれほど遠くても計算範囲を広げない", () => {
     const pitch = {
       data: [
         { x: 0, y: 0, shape: "io" as const },
-        { x: 1000, y: 20, shape: "l" as const },
+        { x: 1e10, y: 20, shape: "io" as const },
       ],
       snap_first: false,
     };
     const c = render(part([note(0, 480, 60, { pitch })]), axis);
-    const value = sampleAt(c, 900);
-    expect(Number.isNaN(value)).toBe(false);
-    expect(value).toBeGreaterThan(6000);
+    expect(c.startTick + (c.cents.length - 1) * PITCH_INTERVAL).toBe(480);
+  });
+
+  it("後のノートの点が先頭ノートより前にあっても、その区間に先頭ノートのずれを重ねない", () => {
+    const pitch = (data: { x: number; y: number }[]) => ({
+      data: data.map((p) => ({ ...p, shape: "io" as const })),
+      snap_first: false,
+    });
+    // 先頭ノート A（先頭点のずれ y）と、点を A より 2000 ms 前へ動かした B
+    const at = (y: number) =>
+      render(
+        part(
+          [
+            note(0, 480, 60, {
+              pitch: pitch([
+                { x: 0, y },
+                { x: 500, y },
+              ]),
+            }),
+            note(480, 480, 62, {
+              pitch: pitch([
+                { x: -2000, y: 0 },
+                { x: 0, y: 0 },
+              ]),
+            }),
+          ],
+          { position: 4800 },
+        ),
+        axis,
+      );
+    // A より十分前（B の点の区間）では、A の先頭点のずれに左右されない
+    expect(sampleAt(at(20), -1000)).toBe(sampleAt(at(0), -1000));
+    // A の手前（LEADING_TICKS 以内）には、これまでどおり A の先頭点のずれが伸びる
+    expect(sampleAt(at(20), -60)).toBeGreaterThan(sampleAt(at(0), -60));
   });
 
   it("後のノートの点が先頭ノートより前にあっても、その点から計算を始める", () => {
