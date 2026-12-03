@@ -109,6 +109,25 @@ describe("applyEditsToProject", () => {
     const { project } = load();
     expect(applyEditsToProject(project, new Map())).toBe(project);
   });
+
+  it("元のプロジェクトは書き換えない（読み込み時のピッチカーブの基準になるため）", () => {
+    const { project } = load();
+    const before = structuredClone(project);
+    const target = project.voiceParts[1].notes[2];
+    applyEditsToProject(
+      project,
+      edits([
+        [
+          noteKey(1, target.index),
+          {
+            vibrato: vibrato({ length: 60 }),
+            pitch: { ...target.pitch, data: target.pitch.data.map((p) => ({ ...p, y: p.y + 10 })) },
+          },
+        ],
+      ]),
+    );
+    expect(project).toEqual(before);
+  });
 });
 
 describe("exportEdited", () => {

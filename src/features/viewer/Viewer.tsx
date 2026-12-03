@@ -22,6 +22,7 @@ import { useEditStore } from "../../stores/edit-store";
 import { usePresetStore } from "../../stores/preset-store";
 import { type RoundTripStatus, useProjectStore } from "../../stores/project-store";
 import { selectedNotesIn, useSelectionStore } from "../../stores/selection-store";
+import { useViewStore } from "../../stores/view-store";
 import { buildPresetChanges, candidateTickRanges, withCandidate } from "../presets/candidate";
 import { PresetPanel } from "../presets/PresetPanel";
 import { DiscardDialog } from "./DiscardDialog";
@@ -152,6 +153,13 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
   const unsupported = useMemo(() => detectUnsupported(original), [original]);
   const part = project.voiceParts[partIndex];
   const pitch = useMemo(() => (part ? renderPartPitch(part, timeAxis) : null), [part, timeAxis]);
+  // 読み込み時のピッチカーブ。元データは編集で変わらないため、比較を表示している間だけ一度計算する
+  const showOriginal = useViewStore((s) => s.showPitch && s.showOriginalPitch);
+  const originalPart = original.voiceParts[partIndex];
+  const originalPitch = useMemo(
+    () => (showOriginal && originalPart ? renderPartPitch(originalPart, timeAxis) : null),
+    [showOriginal, originalPart, timeAxis],
+  );
   // プリセットの候補。表示している間は、選択・プリセット・強さ・編集の変更に合わせて作り直す
   const selected = useSelectionStore((s) => selectedNotesIn(s, partIndex));
   const preset = usePresetStore(
@@ -321,6 +329,8 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
                     tempos={project.tempos}
                     pitch={pitch}
                     candidate={candidate}
+                    originalPitch={originalPitch}
+                    partEdited={editedNotes.size > 0}
                     // 編集では表示位置を保ち、パートやファイルが変わったときだけ先頭へ戻す
                     resetKey={original.voiceParts[partIndex]}
                   />

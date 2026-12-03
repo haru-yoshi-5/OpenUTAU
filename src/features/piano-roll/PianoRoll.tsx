@@ -44,6 +44,10 @@ interface PianoRollProps {
    * 点線で重ねる（無ければ null）
    */
   candidate?: { pitch: PitchCurve; ranges: readonly { from: number; to: number }[] } | null;
+  /** 読み込み時のピッチカーブ。比較を表示している間だけ渡す（無ければ null） */
+  originalPitch?: PitchCurve | null;
+  /** このパートに編集があるか。無いときは、比較しても線が重なるだけであることを伝える */
+  partEdited?: boolean;
   /**
    * これが変わったときだけ、表示位置を先頭に戻す（パートの切り替え・ファイルの読み込み）。
    * 編集で part や pitch が変わっても、表示位置は保つ
@@ -57,22 +61,33 @@ export function PianoRoll({
   tempos,
   pitch,
   candidate = null,
+  originalPitch = null,
+  partEdited = false,
   resetKey,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLElement>(null);
   const helpId = useId();
+  const originalHintId = useId();
   const theme = useRollTheme();
-  const { pxPerTick, scrollTick, scrollY, showPitch, viewport } = useViewStore(
+  const { pxPerTick, scrollTick, scrollY, showPitch, showOriginalPitch, viewport } = useViewStore(
     useShallow((s) => ({
       pxPerTick: s.pxPerTick,
       scrollTick: s.scrollTick,
       scrollY: s.scrollY,
       showPitch: s.showPitch,
+      showOriginalPitch: s.showOriginalPitch,
       viewport: s.viewport,
     })),
   );
-  const { setViewport, resetContent, setContent, zoomBy, scrollBy, setShowPitch } =
-    useViewStore.getState();
+  const {
+    setViewport,
+    resetContent,
+    setContent,
+    zoomBy,
+    scrollBy,
+    setShowPitch,
+    setShowOriginalPitch,
+  } = useViewStore.getState();
 
   // 描画領域の大きさを、コンテナの大きさに追従させる
   useLayoutEffect(() => {
@@ -198,6 +213,10 @@ export function PianoRoll({
   const shownPitch = manual.previewPitch ?? pitch;
   const pitchLines =
     showPitch && shownPitch ? pitchPolylines(shownPitch, cam, fromTick, toTick) : [];
+  // 読み込み時のカーブは今のカーブの下に太めに敷く。編集していない区間は今のカーブの縁取りとして
+  // 重なり、変わった区間だけが外にはみ出して見える（ポルタメントなどはノートの外にも及ぶため、区間で絞らない）
+  const originalLines =
+    showPitch && originalPitch ? pitchPolylines(originalPitch, cam, fromTick, toTick) : [];
   // 候補は見比べるためのものなので、「ピッチカーブを表示」がオフでも描く
   const candidateLines = candidate
     ? candidate.ranges
@@ -247,6 +266,30 @@ export function PianoRoll({
           />
           ピッチカーブを表示
         </label>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <label
+            className={`flex items-center gap-1.5 text-sm ${
+              showPitch ? "cursor-pointer" : "cursor-not-allowed text-muted-foreground"
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={showOriginalPitch}
+              disabled={!showPitch}
+              aria-describedby={originalHintId}
+              onChange={(e) => setShowOriginalPitch(e.target.checked)}
+            />
+            読み込み時のカーブを重ねる
+          </label>
+          <p id={originalHintId} className="text-xs text-muted-foreground">
+            {!showPitch
+              ? "比べるには「ピッチカーブを表示」をオンにしてください。"
+              : showOriginalPitch && !partEdited
+                ? "このパートはまだ編集していないため、2 本のカーブは重なっています。"
+                : ""}
+          </p>
+        </div>
         <ul className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground sm:ml-auto">
           <li className="flex items-center gap-1">
             <span
@@ -264,6 +307,16 @@ export function PianoRoll({
             />
             ピッチ（OpenUtau の計算を近似）
           </li>
+          {showPitch && originalPitch && (
+            <li className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="inline-block h-1 w-4 rounded-full"
+                style={{ background: theme.originalLine }}
+              />
+              読み込み時
+            </li>
+          )}
           {candidate && (
             <li className="flex items-center gap-1">
               <span
@@ -390,6 +443,18 @@ export function PianoRoll({
                     </Group>
                   );
                 })}
+                {originalLines.map((points, i) => (
+                  <Line
+                    // oxlint-disable-next-line react/no-array-index-key -- 区間は描画ごとに作り直すため順序で識別する
+                    key={`o${i}`}
+                    points={points}
+                    stroke={theme.originalLine}
+                    strokeWidth={4}
+                    lineJoin="round"
+                    lineCap="round"
+                    perfectDrawEnabled={false}
+                  />
+                ))}
                 {pitchLines.map((points, i) => (
                   <Line
                     // oxlint-disable-next-line react/no-array-index-key -- 区間は描画ごとに作り直すため順序で識別する
