@@ -1,24 +1,47 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toneName } from "../../lib/music";
+import type { NoteEdit } from "../../lib/ustx/edits";
 import type { Note, VoicePart } from "../../lib/ustx/load";
 import { selectedNotesIn, useSelectionStore } from "../../stores/selection-store";
+import { type BeforeAfter, describeNoteChange, vibratoLengthText } from "./note-change";
 
 interface NoteTableProps {
   /** 編集差分を当てたパート */
   part: VoicePart;
-  /** 編集差分のあるノートの Note.index */
-  editedNotes: ReadonlySet<number>;
+  /** 読み込み時のパート（編集前の値を示すため） */
+  originalPart: VoicePart;
+  /** 編集差分のあるノート（Note.index → 差分） */
+  editedNotes: ReadonlyMap<number, NoteEdit>;
   onToggleVibrato: (note: Note, enabled: boolean) => void;
+}
+
+/** 編集前 → 編集後。読み上げでは矢印ではなく言葉で伝える */
+function BeforeAfterText({ value, format }: { value: BeforeAfter; format: (v: number) => string }) {
+  return (
+    <>
+      <span aria-hidden="true">
+        <span className="text-muted-foreground">{format(value.before)}</span> →{" "}
+        {format(value.after)}
+      </span>
+      <span className="sr-only">
+        編集前 {format(value.before)}、編集後 {format(value.after)}
+      </span>
+    </>
+  );
 }
 
 /**
  * ピアノロールと同じ内容を表で示す（スクリーンリーダー・数値確認用）。
  * ノートの選択はピアノロールと連動し、ここからもキーボードで選べる。ビブラートのオン・オフも切り替えられる。
  */
-export function NoteTable({ part, editedNotes, onToggleVibrato }: NoteTableProps) {
+export function NoteTable({ part, originalPart, editedNotes, onToggleVibrato }: NoteTableProps) {
   // 数万ノートのパートでも切り替えが重くならないよう、開いているときだけ行を描画する
   const [open, setOpen] = useState(false);
   const selected = useSelectionStore((s) => selectedNotesIn(s, part.index));
+  const originalNotes = useMemo(
+    () => new Map(originalPart.notes.map((n) => [n.index, n])),
+    [originalPart],
+  );
 
   return (
     <details className="rounded-lg border" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -66,14 +89,16 @@ export function NoteTable({ part, editedNotes, onToggleVibrato }: NoteTableProps
             </thead>
             <tbody className="tabular-nums">
               {part.notes.map((note, i) => {
-                const edited = editedNotes.has(note.index);
+                const edit = editedNotes.get(note.index);
+                const original = originalNotes.get(note.index);
+                const change = edit && original ? describeNoteChange(original, note, edit) : null;
                 const isSelected = selected.has(note.index);
                 const vibratoOn = note.vibrato.length > 0;
                 const label = `${i + 1} 番目のノート「${note.lyric}」`;
                 return (
                   <tr
                     key={note.index}
-                    className={`border-t ${isSelected ? "bg-warning/15" : edited ? "bg-primary/5" : ""}`}
+                    className={`border-t ${isSelected ? "bg-warning/15" : change ? "bg-primary/5" : ""}`}
                   >
                     <td className="px-3 py-1">
                       <input
@@ -91,7 +116,13 @@ export function NoteTable({ part, editedNotes, onToggleVibrato }: NoteTableProps
                     <td className="px-3 py-1">{toneName(note.tone)}</td>
                     <td className="px-3 py-1 text-right">{note.position}</td>
                     <td className="px-3 py-1 text-right">{note.duration}</td>
-                    <td className="px-3 py-1 text-right">{note.pitch.data.length}</td>
+                    <td className="px-3 py-1 text-right whitespace-nowrap">
+                      {change?.pitchCount ? (
+                        <BeforeAfterText value={change.pitchCount} format={String} />
+                      ) : (
+                        note.pitch.data.length
+                      )}
+                    </td>
                     <td className="px-3 py-1">
                       <label className="flex cursor-pointer items-center gap-1.5">
                         <input
@@ -101,12 +132,23 @@ export function NoteTable({ part, editedNotes, onToggleVibrato }: NoteTableProps
                           onChange={(e) => onToggleVibrato(note, e.target.checked)}
                           aria-label={`${label}のビブラート`}
                         />
-                        {vibratoOn ? `${note.vibrato.length}%` : "なし"}
+                        <span className="whitespace-nowrap">
+                          {change?.vibratoLength ? (
+                            <BeforeAfterText
+                              value={change.vibratoLength}
+                              format={vibratoLengthText}
+                            />
+                          ) : (
+                            vibratoLengthText(note.vibrato.length)
+                          )}
+                        </span>
                       </label>
                     </td>
                     <td className="px-3 py-1 text-xs">
-                      {edited ? (
-                        <span className="font-medium text-primary">編集済み</span>
+                      {change ? (
+                        <span className="font-medium whitespace-nowrap text-primary">
+                          編集済み（{change.items.join("・")}）
+                        </span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
