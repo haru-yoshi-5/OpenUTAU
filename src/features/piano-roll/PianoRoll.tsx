@@ -432,7 +432,8 @@ export function PianoRoll({
                   const x = tickToX(note.position, cam);
                   const w = Math.max(2, note.duration * pxPerTick - 1);
                   const y = toneToY(note.tone, cam);
-                  // 短いノートでも歌詞や枠を隠しすぎないよう、幅の半分までに収める
+                  // 短いノートでも歌詞や枠を隠しすぎないよう、幅の半分までに収める。
+                  // 幅 6px 未満（最小倍率では 8 分音符以下）のノートには描かない（ノート一覧では確認できる）
                   const mark = editedNotes.has(note.index) ? Math.min(EDITED_MARK_SIZE, w / 2) : 0;
                   return (
                     <Group key={note.index}>
