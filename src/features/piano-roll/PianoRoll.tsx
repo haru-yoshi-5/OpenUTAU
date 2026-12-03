@@ -213,8 +213,8 @@ export function PianoRoll({
   const shownPitch = manual.previewPitch ?? pitch;
   const pitchLines =
     showPitch && shownPitch ? pitchPolylines(shownPitch, cam, fromTick, toTick) : [];
-  // 読み込み時のカーブは今のカーブの下に敷く。編集していない区間は今のカーブに隠れ、
-  // 変わった区間だけがはみ出して見える（ポルタメントなどはノートの外にも及ぶため、区間で絞らない）
+  // 読み込み時のカーブは今のカーブの下に太めに敷く。編集していない区間は今のカーブの縁取りとして
+  // 重なり、変わった区間だけが外にはみ出して見える（ポルタメントなどはノートの外にも及ぶため、区間で絞らない）
   const originalLines =
     showPitch && originalPitch ? pitchPolylines(originalPitch, cam, fromTick, toTick) : [];
   // 候補は見比べるためのものなので、「ピッチカーブを表示」がオフでも描く

@@ -30,7 +30,7 @@ export interface RollTheme {
   selectionRuler: string;
   /** プリセットの候補のピッチカーブ（点線） */
   candidateLine: string;
-  /** 読み込み時のピッチカーブ（今のカーブの下に敷く、太めの半透明の線） */
+  /** 読み込み時のピッチカーブ（今のカーブの下に太めに敷く半透明の線。重なる区間では縁取りに見える） */
   originalLine: string;
 }
 

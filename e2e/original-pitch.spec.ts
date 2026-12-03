@@ -77,10 +77,11 @@ test("編集・Undo・Redo に合わせて案内が変わり、比較の切り�
   // 比較をオン・オフしても、編集と履歴は変わらない
   const undo = page.getByRole("button", { name: "元に戻す", exact: true });
   const undoTitle = await undo.getAttribute("title");
+  expect(undoTitle).toMatch(/プリセット「切なく」/);
   await compare(page).uncheck();
   await compare(page).check();
   await expect(editStatus(page)).toHaveText("12 個のノートを編集中");
-  await expect(undo).toHaveAttribute("title", undoTitle ?? "");
+  await expect(undo).toHaveAttribute("title", undoTitle!);
 
   // 比較の表示中でも、書き出しは比較していないときと同じになる
   const exportOnce = async () => {
