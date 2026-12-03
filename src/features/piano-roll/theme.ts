@@ -32,6 +32,8 @@ export interface RollTheme {
   candidateLine: string;
   /** 読み込み時のピッチカーブ（今のカーブの下に太めに敷く半透明の線。重なる区間では縁取りに見える） */
   originalLine: string;
+  /** 編集したノートの右上の目印 */
+  editedMark: string;
 }
 
 const light: RollTheme = {
@@ -59,6 +61,7 @@ const light: RollTheme = {
   selectionRuler: "rgba(245, 158, 11, 0.35)",
   candidateLine: "#7c3aed",
   originalLine: "rgba(71, 85, 105, 0.5)",
+  editedMark: "#0d9488",
 };
 
 const dark: RollTheme = {
@@ -86,6 +89,7 @@ const dark: RollTheme = {
   selectionRuler: "rgba(251, 191, 36, 0.35)",
   candidateLine: "#c4b5fd",
   originalLine: "rgba(203, 213, 225, 0.55)",
+  editedMark: "#2dd4bf",
 };
 
 const QUERY = "(prefers-color-scheme: dark)";

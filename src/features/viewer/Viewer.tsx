@@ -332,7 +332,7 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
                     pitch={pitch}
                     candidate={candidate}
                     originalPitch={originalPitch}
-                    partEdited={editedNotes.size > 0}
+                    editedNotes={editedNotes}
                     // 編集では表示位置を保ち、パートやファイルが変わったときだけ先頭へ戻す
                     resetKey={original.voiceParts[partIndex]}
                   />
