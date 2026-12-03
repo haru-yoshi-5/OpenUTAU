@@ -30,6 +30,9 @@ import { useRollGestures } from "./use-roll-gestures";
 import { useManualPitch } from "./use-manual-pitch";
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif';
+const NO_EDITS: ReadonlyMap<number, unknown> = new Map();
+/** 編集済みの目印（ノートの右上の三角形）の一辺の最大 px */
+const EDITED_MARK_SIZE = 9;
 /** ホイールの deltaMode が行単位のときの 1 行あたりの px */
 const LINE_PX = 16;
 
@@ -46,8 +49,11 @@ interface PianoRollProps {
   candidate?: { pitch: PitchCurve; ranges: readonly { from: number; to: number }[] } | null;
   /** 読み込み時のピッチカーブ。比較を表示している間だけ渡す（無ければ null） */
   originalPitch?: PitchCurve | null;
-  /** このパートに編集があるか。無いときは、比較しても線が重なるだけであることを伝える */
-  partEdited?: boolean;
+  /**
+   * 編集差分のあるノート（Note.index をキーにした Map）。右上に目印を付ける。
+   * 1 つも無いときは、比較しても線が重なるだけであることを伝える
+   */
+  editedNotes?: ReadonlyMap<number, unknown>;
   /**
    * これが変わったときだけ、表示位置を先頭に戻す（パートの切り替え・ファイルの読み込み）。
    * 編集で part や pitch が変わっても、表示位置は保つ
@@ -62,7 +68,7 @@ export function PianoRoll({
   pitch,
   candidate = null,
   originalPitch = null,
-  partEdited = false,
+  editedNotes = NO_EDITS,
   resetKey,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLElement>(null);
@@ -285,7 +291,7 @@ export function PianoRoll({
           <p id={originalHintId} className="text-xs text-muted-foreground">
             {!showPitch
               ? "比べるには「ピッチカーブを表示」をオンにしてください。"
-              : showOriginalPitch && !partEdited
+              : showOriginalPitch && editedNotes.size === 0
                 ? "このパートはまだ編集していないため、2 本のカーブは重なっています。"
                 : ""}
           </p>
@@ -307,6 +313,19 @@ export function PianoRoll({
             />
             ピッチ（OpenUtau の計算を近似）
           </li>
+          {editedNotes.size > 0 && (
+            <li className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="inline-block size-2.5"
+                style={{
+                  background: theme.editedMark,
+                  clipPath: "polygon(0 0, 100% 0, 100% 100%)",
+                }}
+              />
+              編集済み
+            </li>
+          )}
           {showPitch && originalPitch && (
             <li className="flex items-center gap-1">
               <span
@@ -336,7 +355,9 @@ export function PianoRoll({
         ref={containerRef}
         role="application"
         aria-roledescription="ピアノロール"
-        aria-label={`パート「${part.name}」、ノート ${part.notes.length} 個、選択 ${selected.size} 個`}
+        aria-label={`パート「${part.name}」、ノート ${part.notes.length} 個、選択 ${selected.size} 個${
+          editedNotes.size > 0 ? `、編集済み ${editedNotes.size} 個` : ""
+        }`}
         aria-describedby={helpId}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- キーボードで操作できるようフォーカスを受け取る
         tabIndex={0}
@@ -411,6 +432,9 @@ export function PianoRoll({
                   const x = tickToX(note.position, cam);
                   const w = Math.max(2, note.duration * pxPerTick - 1);
                   const y = toneToY(note.tone, cam);
+                  // 短いノートでも歌詞や枠を隠しすぎないよう、幅の半分までに収める。
+                  // 幅 6px 未満（最小倍率では 8 分音符以下）のノートには描かない（ノート一覧では確認できる）
+                  const mark = editedNotes.has(note.index) ? Math.min(EDITED_MARK_SIZE, w / 2) : 0;
                   return (
                     <Group key={note.index}>
                       <Rect
@@ -437,6 +461,17 @@ export function PianoRoll({
                           verticalAlign="middle"
                           wrap="none"
                           ellipsis
+                          perfectDrawEnabled={false}
+                        />
+                      )}
+                      {mark >= 3 && (
+                        <Line
+                          points={[x + w - mark, y + 1, x + w, y + 1, x + w, y + 1 + mark]}
+                          closed
+                          fill={theme.editedMark}
+                          // 選択中のノート（塗りつぶし）の上でも見分けられるよう、背景色で縁取る
+                          stroke={theme.background}
+                          strokeWidth={1}
                           perfectDrawEnabled={false}
                         />
                       )}

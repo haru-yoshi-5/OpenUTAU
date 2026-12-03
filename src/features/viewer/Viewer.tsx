@@ -8,6 +8,7 @@ import { computeBars } from "../../lib/ustx/bars";
 import {
   applyEditsToProject,
   DEFAULT_VIBRATO_LENGTH,
+  type NoteEdit,
   noteKey,
   parseNoteKey,
 } from "../../lib/ustx/edits";
@@ -208,13 +209,14 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
     }
   };
 
+  // 表示中のパートの差分（Note.index → 差分）。編集済みの目印と、編集前後の比較に使う
   const editedNotes = useMemo(() => {
-    const set = new Set<number>();
-    for (const key of edits.keys()) {
+    const map = new Map<number, NoteEdit>();
+    for (const [key, edit] of edits) {
       const { partIndex: p, noteIndex } = parseNoteKey(key);
-      if (p === partIndex) set.add(noteIndex);
+      if (p === partIndex) map.set(noteIndex, edit);
     }
-    return set;
+    return map;
   }, [edits, partIndex]);
 
   const toggleVibrato = (note: Note, enabled: boolean) => {
@@ -330,12 +332,17 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
                     pitch={pitch}
                     candidate={candidate}
                     originalPitch={originalPitch}
-                    partEdited={editedNotes.size > 0}
+                    editedNotes={editedNotes}
                     // 編集では表示位置を保ち、パートやファイルが変わったときだけ先頭へ戻す
                     resetKey={original.voiceParts[partIndex]}
                   />
                 </Suspense>
-                <NoteTable part={part} editedNotes={editedNotes} onToggleVibrato={toggleVibrato} />
+                <NoteTable
+                  part={part}
+                  originalPart={original.voiceParts[partIndex]}
+                  editedNotes={editedNotes}
+                  onToggleVibrato={toggleVibrato}
+                />
               </>
             ) : (
               <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
