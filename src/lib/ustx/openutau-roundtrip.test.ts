@@ -49,9 +49,11 @@ describe("OpenUtau で保存した USTX の往復", () => {
 
   it("ピッチ点とビブラートを編集すると、そのノートの該当行だけが変わる", () => {
     const { partIndex, note } = targetNote();
+    const vibratoLength = note.vibrato.length === 60 ? 30 : 60;
     const edit: NoteEdit = {
       pitch: { ...note.pitch, data: note.pitch.data.map((p) => ({ ...p, y: p.y + 10 })) },
-      vibrato: { ...note.vibrato, length: 60 },
+      // 元の値と同じだと行が変わらないため、必ず元と違う長さにする
+      vibrato: { ...note.vibrato, length: vibratoLength },
     };
     const out = exportEdited(load(), new Map([[noteKey(partIndex, note.index), edit]]));
 
@@ -59,7 +61,7 @@ describe("OpenUtau で保存した USTX の往復", () => {
     const reloaded = loadUstx(FIXTURE, out);
     const edited = reloaded.project.voiceParts[partIndex].notes[note.index];
     expect(edited.pitch.data.map((p) => p.y)).toEqual(note.pitch.data.map((p) => p.y + 10));
-    expect(edited.vibrato.length).toBe(60);
+    expect(edited.vibrato.length).toBe(vibratoLength);
 
     // テキストとしても、変わったのはピッチ点の行とビブラートの行だけ（OpenUtau の書式を崩さない）
     const before = dec(bytes).split("\r\n");
