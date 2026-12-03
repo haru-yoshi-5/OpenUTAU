@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# OpenUtau が書き出したままのバイト列（BOM・CRLF）を残すため、改行コードを変換しない
+src/lib/ustx/__fixtures__/*.ustx -text
