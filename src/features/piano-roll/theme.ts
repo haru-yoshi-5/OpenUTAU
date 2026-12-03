@@ -30,6 +30,8 @@ export interface RollTheme {
   selectionRuler: string;
   /** プリセットの候補のピッチカーブ（点線） */
   candidateLine: string;
+  /** 読み込み時のピッチカーブ（今のカーブの下に敷く、太めの半透明の線） */
+  originalLine: string;
 }
 
 const light: RollTheme = {
@@ -56,6 +58,7 @@ const light: RollTheme = {
   selectionStroke: "#b45309",
   selectionRuler: "rgba(245, 158, 11, 0.35)",
   candidateLine: "#7c3aed",
+  originalLine: "rgba(71, 85, 105, 0.5)",
 };
 
 const dark: RollTheme = {
@@ -82,6 +85,7 @@ const dark: RollTheme = {
   selectionStroke: "#fde68a",
   selectionRuler: "rgba(251, 191, 36, 0.35)",
   candidateLine: "#c4b5fd",
+  originalLine: "rgba(203, 213, 225, 0.55)",
 };
 
 const QUERY = "(prefers-color-scheme: dark)";

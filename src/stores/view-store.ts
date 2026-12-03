@@ -33,6 +33,8 @@ interface ViewState {
   /** 描画領域の上端の、音高方向の位置（px） */
   scrollY: number;
   showPitch: boolean;
+  /** 読み込み時のピッチカーブを、今のカーブの下に重ねる */
+  showOriginalPitch: boolean;
   viewport: ViewportSize;
   content: ContentBounds;
 
@@ -46,6 +48,7 @@ interface ViewState {
   /** px 単位でスクロールする */
   scrollBy: (dx: number, dy: number) => void;
   setShowPitch: (show: boolean) => void;
+  setShowOriginalPitch: (show: boolean) => void;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -90,6 +93,7 @@ export const useViewStore = create<ViewState>()((set) => ({
   scrollTick: 0,
   scrollY: 0,
   showPitch: true,
+  showOriginalPitch: false,
   viewport: { width: 0, height: 0 },
   content: { startTick: 0, endTick: 0, height: 0 },
 
@@ -123,4 +127,6 @@ export const useViewStore = create<ViewState>()((set) => ({
   scrollBy: (dx, dy) => set((s) => clampScroll(s, s.scrollTick + dx / s.pxPerTick, s.scrollY + dy)),
 
   setShowPitch: (showPitch) => set({ showPitch }),
+
+  setShowOriginalPitch: (showOriginalPitch) => set({ showOriginalPitch }),
 }));
