@@ -10,13 +10,13 @@ export function App() {
             非公式ツール
           </span>
           <p className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
-            OpenUtau の USTX を可視化して、調声の試行錯誤を支援します
+            OpenUtau の USTX を読み込み、調声を試して見比べ、USTX に書き戻せます
           </p>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        <h1 className="sr-only">KOEBIT：USTX ビューア</h1>
+        <h1 className="sr-only">KOEBIT：OpenUtau 調声スタジオ</h1>
         <Viewer />
       </main>
 
