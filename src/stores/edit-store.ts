@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import { isDeepStrictEqual } from "../lib/ustx/deep-equal";
-import { type EditMap, type NoteEdit, type NoteKey, noteKey, pruneEdit } from "../lib/ustx/edits";
+import {
+  type EditMap,
+  type NoteEdit,
+  type NoteKey,
+  noteKey,
+  pruneEdit,
+  withChanges,
+} from "../lib/ustx/edits";
 import { UstxError } from "../lib/ustx/errors";
 import type { Note, Project } from "../lib/ustx/load";
 
@@ -63,20 +70,6 @@ function indexNotes(source: Project): OriginalNotes {
     for (const note of part.notes) map.set(noteKey(part.index, note.index), note);
   }
   return map;
-}
-
-function withChanges(
-  edits: EditMap,
-  changes: readonly AppliedChange[],
-  side: "before" | "after",
-): EditMap {
-  const next = new Map(edits);
-  for (const change of changes) {
-    const value = change[side];
-    if (value) next.set(change.key, value);
-    else next.delete(change.key);
-  }
-  return next;
 }
 
 type History = Pick<EditState, "undoStack" | "redoStack">;

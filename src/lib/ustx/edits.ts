@@ -179,3 +179,21 @@ export function exportEdited(loaded: LoadedUstx, edits: EditMap): Uint8Array {
   const expected = applyEditsToData(loaded.doc.toJS({ maxAliasCount: 0 }), normalized);
   return serializeVerified({ ...loaded, doc }, expected);
 }
+
+/**
+ * 変更の一覧を差分に重ねた新しい Map を返す（元の Map は変えない）。
+ * side の値が undefined の変更は、そのノートの差分を消して元データに戻す
+ */
+export function withChanges<S extends "before" | "after">(
+  edits: EditMap,
+  changes: readonly ({ key: NoteKey } & { [K in S]?: NoteEdit })[],
+  side: S,
+): EditMap {
+  const next = new Map(edits);
+  for (const change of changes) {
+    const value = change[side];
+    if (value) next.set(change.key, value);
+    else next.delete(change.key);
+  }
+  return next;
+}

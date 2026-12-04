@@ -12,7 +12,7 @@ import {
   noteKey,
   parseNoteKey,
 } from "../../lib/ustx/edits";
-import { UstxError } from "../../lib/ustx/errors";
+import { userMessage } from "../../lib/ustx/errors";
 import type { LoadedUstx, Note } from "../../lib/ustx/load";
 import { partEndTick } from "../../lib/ustx/part";
 import { renderPartPitch } from "../../lib/ustx/pitch";
@@ -205,7 +205,7 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
         .apply(`プリセット「${label}」（強さ ${strength}%）`, candidateChanges);
       usePresetStore.getState().stopPreview();
     } catch (e) {
-      setEditError(e instanceof UstxError ? e.message : "編集中に予期しないエラーが発生しました。");
+      setEditError(userMessage(e, "編集中に予期しないエラーが発生しました。"));
     }
   };
 
@@ -237,7 +237,7 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
         .getState()
         .apply(enabled ? "ビブラートをオンにする" : "ビブラートをオフにする", [{ key, after }]);
     } catch (e) {
-      setEditError(e instanceof UstxError ? e.message : "編集中に予期しないエラーが発生しました。");
+      setEditError(userMessage(e, "編集中に予期しないエラーが発生しました。"));
     }
   };
 

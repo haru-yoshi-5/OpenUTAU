@@ -1,6 +1,6 @@
 import { downloadBytes } from "../../lib/download";
 import { type EditMap, editedFileName, exportEdited } from "../../lib/ustx/edits";
-import { UstxError } from "../../lib/ustx/errors";
+import { userMessage } from "../../lib/ustx/errors";
 import type { LoadedUstx } from "../../lib/ustx/load";
 
 /*
@@ -15,4 +15,4 @@ export function downloadEdited(loaded: LoadedUstx, edits: EditMap) {
 }
 
 export const exportErrorMessage = (e: unknown) =>
-  e instanceof UstxError ? e.message : "書き出し中に予期しないエラーが発生しました。";
+  userMessage(e, "書き出し中に予期しないエラーが発生しました。");

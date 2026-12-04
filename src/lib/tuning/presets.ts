@@ -1,3 +1,4 @@
+import { clamp } from "../math";
 import type { NoteEdit } from "../ustx/edits";
 import type { Note } from "../ustx/load";
 import type { TimeAxis } from "../ustx/time-axis";
@@ -193,7 +194,7 @@ export function generatePresetEdits(
   strength: number,
 ): Map<number, NoteEdit> {
   const edits = new Map<number, NoteEdit>();
-  const s = Math.min(1, Math.max(0, strength));
+  const s = clamp(strength, 0, 1);
   if (s === 0 || !Number.isFinite(strength)) return edits;
 
   const preset = PRESETS[id];

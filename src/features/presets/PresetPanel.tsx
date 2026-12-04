@@ -18,19 +18,14 @@ interface PresetPanelProps {
   /** 候補を採用する（編集として確定する） */
   onAccept: () => void;
   /** 強さの変更を候補へ反映している途中か（その間は、古い強さの候補を採用させない） */
-  updating?: boolean;
+  updating: boolean;
 }
 
 /**
  * 調声プリセットを選び、強さを決め、候補を見比べてから採用・却下するパネル。
  * 候補を表示している間は、選択・プリセット・強さを変えると候補も作り直す。
  */
-export function PresetPanel({
-  selectedCount,
-  changeCount,
-  onAccept,
-  updating = false,
-}: PresetPanelProps) {
+export function PresetPanel({ selectedCount, changeCount, onAccept, updating }: PresetPanelProps) {
   const titleId = useId();
   const groupName = useId();
   const strengthId = useId();

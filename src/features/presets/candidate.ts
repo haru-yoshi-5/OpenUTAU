@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "../../lib/ustx/deep-equal";
-import { type EditMap, type NoteEdit, noteKey, pruneEdit } from "../../lib/ustx/edits";
+import { type EditMap, type NoteEdit, noteKey, pruneEdit, withChanges } from "../../lib/ustx/edits";
 import type { Note, VoicePart } from "../../lib/ustx/load";
 import type { TimeAxis } from "../../lib/ustx/time-axis";
 import { generatePresetEdits, type PresetId } from "../../lib/tuning/presets";
@@ -47,13 +47,7 @@ export function buildPresetChanges(
  * after が undefined の変更は、そのノートを元データに戻す
  */
 export function withCandidate(edits: EditMap, changes: readonly EditChange[]): EditMap {
-  if (changes.length === 0) return edits;
-  const next = new Map(edits);
-  for (const { key, after } of changes) {
-    if (after) next.set(key, after);
-    else next.delete(key);
-  }
-  return next;
+  return changes.length === 0 ? edits : withChanges(edits, changes, "after");
 }
 
 /** 候補で変わるノートのピッチの助走（前の音からの遷移）を含めるため、ノートの頭より手前に取る量（tick） */
