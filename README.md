@@ -139,6 +139,7 @@ E2E テストは、インストール済みの Google Chrome で動かします�
 
 ## 権利・ライセンス
 
-- OpenUtau の MIT ライセンスに従います。
+- KOEBIT は [MIT ライセンス](LICENSE)で公開しています。
+- KOEBIT は OpenUtau のソースコードを含みません。OpenUtau 本体は、OpenUtau の MIT ライセンスに従います。
 - 歌声ライブラリは、それぞれの利用規約に従います。アプリには同梱しません。
 - ご自身で制作した USTX か、利用許諾を得た USTX のみを読み込んでください。
