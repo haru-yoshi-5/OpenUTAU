@@ -1,3 +1,4 @@
+import { clamp } from "../math";
 import { UstxError } from "./errors";
 import type { PitchPoint, RawNote, Vibrato } from "./types";
 
@@ -8,8 +9,6 @@ import type { PitchPoint, RawNote, Vibrato } from "./types";
 
 /** OpenUtau でビブラートをオンにしたときの長さ（NotePresets.DefaultVibrato.VibratoLength） */
 export const DEFAULT_VIBRATO_LENGTH = 75;
-
-export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function invalidEdit(message: string, detail?: string): never {
   throw new UstxError("invalid-edit", message, detail);

@@ -1,4 +1,4 @@
-import { clamp } from "../ustx/normalize";
+import { clamp } from "../math";
 import type { NoteEdit } from "../ustx/edits";
 import type { Note } from "../ustx/load";
 import type { TimeAxis } from "../ustx/time-axis";

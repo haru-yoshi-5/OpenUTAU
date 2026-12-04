@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { clamp } from "../lib/ustx/normalize";
+import { clamp } from "../lib/math";
 
 /** 横方向の拡大率（1 tick あたりの px）の範囲 */
 export const ZOOM = {

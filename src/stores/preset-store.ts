@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { PresetId } from "../lib/tuning/presets";
-import { clamp } from "../lib/ustx/normalize";
+import { clamp } from "../lib/math";
 
 /** 強さの初期値（%）。効果を確かめやすいよう、少し控えめにする */
 export const DEFAULT_STRENGTH = 70;
