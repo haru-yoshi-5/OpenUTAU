@@ -25,6 +25,7 @@ import { type RoundTripStatus, useProjectStore } from "../../stores/project-stor
 import { selectedNotesIn, useSelectionStore } from "../../stores/selection-store";
 import { useViewStore } from "../../stores/view-store";
 import { buildPresetChanges, candidateTickRanges, withCandidate } from "../presets/candidate";
+import { OllamaSettings } from "../ai/OllamaSettings";
 import { PresetPanel } from "../presets/PresetPanel";
 import { DiscardDialog } from "./DiscardDialog";
 import { EditToolbar } from "./EditToolbar";
@@ -351,6 +352,13 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
             )}
           </>
         )}
+      </Card>
+
+      <Card
+        title="ローカル AI（Ollama）"
+        description="この PC で動く AI に、選んだノートに合う調声を提案させる機能の準備です（提案は今後追加します）。ここでは接続を確かめ、使うモデルを選びます。"
+      >
+        <OllamaSettings />
       </Card>
     </div>
   );

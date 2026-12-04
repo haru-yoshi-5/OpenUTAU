@@ -36,8 +36,7 @@ export function parseEndpoint(input: string): EndpointResult {
   if (!LOCAL_HOSTS.has(url.hostname)) {
     return {
       ok: false,
-      reason:
-        "この PC の中で動く Ollama にだけつなげます。接続先は localhost・127.0.0.1・[::1] のいずれかにしてください。",
+      reason: "接続先は localhost・127.0.0.1・[::1] のいずれかにしてください。",
     };
   }
   if (url.username || url.password) {
