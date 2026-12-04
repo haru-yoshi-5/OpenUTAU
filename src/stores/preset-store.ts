@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { PresetId } from "../lib/tuning/presets";
+import { clamp } from "../lib/ustx/normalize";
 
 /** 強さの初期値（%）。効果を確かめやすいよう、少し控えめにする */
 export const DEFAULT_STRENGTH = 70;
@@ -26,7 +27,7 @@ export const usePresetStore = create<PresetState>()((set) => ({
   previewing: false,
   setPreset: (presetId) => set({ presetId }),
   setStrength: (strength) =>
-    set({ strength: Number.isFinite(strength) ? Math.min(100, Math.max(0, strength)) : 0 }),
+    set({ strength: Number.isFinite(strength) ? clamp(strength, 0, 100) : 0 }),
   startPreview: () => set({ previewing: true }),
   stopPreview: () => set({ previewing: false }),
   reset: () => set({ previewing: false }),

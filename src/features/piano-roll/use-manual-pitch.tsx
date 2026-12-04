@@ -9,7 +9,7 @@ import {
 } from "react";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
-import { UstxError } from "../../lib/ustx/errors";
+import { userMessage } from "../../lib/ustx/errors";
 import type { VoicePart } from "../../lib/ustx/load";
 import { noteKey } from "../../lib/ustx/edits";
 import { clamp, sortPitchPoints, sortPoints } from "../../lib/ustx/normalize";
@@ -341,7 +341,7 @@ export function useManualPitch(
       return true;
     } catch (e) {
       if (!quiet) {
-        setError(e instanceof UstxError ? e.message : "編集中に予期しないエラーが発生しました。");
+        setError(userMessage(e, "編集中に予期しないエラーが発生しました。"));
       }
       return false;
     }

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clamp } from "../lib/ustx/normalize";
 
 /** 横方向の拡大率（1 tick あたりの px）の範囲 */
 export const ZOOM = {
@@ -50,8 +51,6 @@ interface ViewState {
   setShowPitch: (show: boolean) => void;
   setShowOriginalPitch: (show: boolean) => void;
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** ホイール 1 目盛り（一般的なマウスで deltaY = 100px）あたりの拡大・縮小の段数 */
 const WHEEL_PX_PER_STEP = 100;

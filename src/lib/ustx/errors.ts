@@ -15,6 +15,14 @@ export type UstxErrorCode =
   | "export-blocked"
   | "invalid-edit";
 
+/**
+ * 画面に出すエラー文言。UstxError ならそのメッセージを、想定外の例外なら fallback を返す
+ * （想定外の例外の中身は、利用者に見せても意味が分からないため出さない）
+ */
+export function userMessage(e: unknown, fallback: string): string {
+  return e instanceof UstxError ? e.message : fallback;
+}
+
 /** 画面にそのまま表示できる日本語メッセージを持つ USTX 処理エラー */
 export class UstxError extends Error {
   readonly code: UstxErrorCode;
