@@ -30,7 +30,6 @@ import { useRollGestures } from "./use-roll-gestures";
 import { useManualPitch } from "./use-manual-pitch";
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif';
-const NO_EDITS: ReadonlyMap<number, unknown> = new Map();
 /** 編集済みの目印（ノートの右上の三角形）の一辺の最大 px */
 const EDITED_MARK_SIZE = 9;
 /** ホイールの deltaMode が行単位のときの 1 行あたりの px */
@@ -46,14 +45,14 @@ interface PianoRollProps {
    * プリセットの候補。ranges（パート先頭からの tick）の区間だけ、ピッチカーブを今のカーブに
    * 点線で重ねる（無ければ null）
    */
-  candidate?: { pitch: PitchCurve; ranges: readonly { from: number; to: number }[] } | null;
+  candidate: { pitch: PitchCurve; ranges: readonly { from: number; to: number }[] } | null;
   /** 読み込み時のピッチカーブ。比較を表示している間だけ渡す（無ければ null） */
-  originalPitch?: PitchCurve | null;
+  originalPitch: PitchCurve | null;
   /**
    * 編集差分のあるノート（Note.index をキーにした Map）。右上に目印を付ける。
    * 1 つも無いときは、比較しても線が重なるだけであることを伝える
    */
-  editedNotes?: ReadonlyMap<number, unknown>;
+  editedNotes: ReadonlyMap<number, unknown>;
   /**
    * これが変わったときだけ、表示位置を先頭に戻す（パートの切り替え・ファイルの読み込み）。
    * 編集で part や pitch が変わっても、表示位置は保つ
@@ -66,9 +65,9 @@ export function PianoRoll({
   bars,
   tempos,
   pitch,
-  candidate = null,
-  originalPitch = null,
-  editedNotes = NO_EDITS,
+  candidate,
+  originalPitch,
+  editedNotes,
   resetKey,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLElement>(null);
