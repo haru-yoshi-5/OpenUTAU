@@ -47,6 +47,8 @@ const card = (page: Page) =>
 const endpointInput = (page: Page) => card(page).getByRole("textbox", { name: "接続先" });
 const checkButton = (page: Page) => card(page).getByRole("button", { name: "接続を確認" });
 const modelSelect = (page: Page) => card(page).getByRole("combobox", { name: "使うモデル" });
+/** 接続の結果を読み上げる、常設のライブリージョン */
+const liveStatus = (page: Page) => card(page).locator('[aria-live="polite"]');
 
 test("「接続を確認」を押すまでは通信せず、使い方を案内する", async ({ page }) => {
   const requests = await mockOllama(page, (route) => fulfillJson(route, MODELS));
@@ -121,7 +123,7 @@ test("Ollama が動いていなければ、起動を確かめるよう案内す�
   await mockOllama(page, (route) => route.abort("connectionrefused"));
   await openSample(page);
   await checkButton(page).click();
-  await expect(card(page).getByRole("alert")).toContainText("Ollama につながりませんでした");
+  await expect(liveStatus(page)).toContainText("Ollama につながりませんでした");
   await expect(card(page).getByRole("combobox")).toBeHidden();
 });
 
@@ -132,7 +134,7 @@ test("Ollama が接続元を許可していなければ、OLLAMA_ORIGINS の設�
   );
   await openSample(page);
   await checkButton(page).click();
-  const alert = card(page).getByRole("alert");
+  const alert = liveStatus(page);
   await expect(alert).toContainText("このページからの接続を許可していません");
   await expect(alert).toContainText(`このページ（${ORIGIN}）`);
   await expect(alert).toContainText("OLLAMA_ORIGINS");
@@ -144,4 +146,33 @@ test("モデルが入っていなければ、入れ方を案内する", async ({
   await checkButton(page).click();
   await expect(card(page)).toContainText("モデルが入っていません");
   await expect(card(page)).toContainText("ollama pull");
+});
+
+test("キーボードで確かめても、フォーカスはボタンに残り、結果はライブリージョンで伝える", async ({
+  page,
+}) => {
+  await mockOllama(page, (route) => fulfillJson(route, MODELS));
+  await openSample(page);
+  // 未確認の案内は、読み上げの対象（ライブリージョン）に入れない
+  await expect(liveStatus(page)).toBeEmpty();
+  await checkButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(liveStatus(page)).toContainText("Ollama につながりました（モデル 2 個）");
+  await expect(checkButton(page)).toBeFocused();
+});
+
+test("モデルが一時的に 0 個でも、選んでいたモデルは消さない", async ({ page }) => {
+  let body: unknown = MODELS;
+  await mockOllama(page, (route) => fulfillJson(route, body));
+  await openSample(page);
+  await checkButton(page).click();
+  await modelSelect(page).selectOption("qwen2.5:3b");
+
+  body = { models: [] };
+  await checkButton(page).click();
+  await expect(card(page)).toContainText("モデルが入っていません");
+
+  body = MODELS;
+  await checkButton(page).click();
+  await expect(modelSelect(page)).toHaveValue("qwen2.5:3b");
 });

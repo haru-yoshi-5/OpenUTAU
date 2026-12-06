@@ -79,7 +79,8 @@ export function OllamaSettings() {
             className="h-9 w-full min-w-0 rounded-md border bg-card px-2.5 font-mono text-sm aria-invalid:border-destructive sm:max-w-sm"
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="outline" disabled={state.kind === "checking"}>
+            {/* 確認中も無効にしない（無効にするとフォーカスが外れる。押し直せば前の確認を中断して確かめ直す） */}
+            <Button type="submit" variant="outline">
               {state.kind === "checking" ? (
                 <Loader2 aria-hidden className="animate-spin" />
               ) : (
@@ -111,7 +112,11 @@ export function OllamaSettings() {
         </p>
       </form>
 
-      <ConnectionStatus state={state} />
+      {state.kind === "idle" && <SetupGuide />}
+      {/* 結果を読み上げるため、枠は常に置いて中身だけを入れ替える（未確認の案内は読み上げない） */}
+      <div aria-live="polite" aria-atomic="true">
+        {state.kind !== "idle" && <ConnectionStatus state={state} />}
+      </div>
 
       {models.length > 0 && (
         <div className="flex flex-col gap-1.5">
@@ -137,34 +142,40 @@ export function OllamaSettings() {
   );
 }
 
-/** 接続の状態と、うまくいかないときに何をすればよいか */
-function ConnectionStatus({ state }: { state: ConnectionState }) {
-  if (state.kind === "idle") {
-    return (
-      <Alert tone="info" title="まだ接続を確かめていません">
-        <p>
-          使うには、
-          <a
-            href="https://ollama.com/download"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
-            Ollama
-          </a>
-          をインストールして起動し、モデルを 1 つ以上入れてから（例：
-          <code className="font-mono">{PULL_EXAMPLE}</code>
-          ）、「接続を確認」を押してください。押すまで通信はしません。
-        </p>
-      </Alert>
-    );
-  }
+/** まだ確かめていないときの、使い始めるまでの案内 */
+function SetupGuide() {
+  return (
+    <Alert tone="info" title="まだ接続を確かめていません" announce={false}>
+      <p>
+        使うには、
+        <a
+          href="https://ollama.com/download"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+        >
+          Ollama
+          <span className="sr-only">（新しいタブで開きます）</span>
+        </a>
+        をインストールして起動し、モデルを 1 つ以上入れてから（例：
+        <code className="font-mono">{PULL_EXAMPLE}</code>
+        ）、「接続を確認」を押してください。押すまで通信はしません。
+      </p>
+    </Alert>
+  );
+}
+
+/**
+ * 確かめている途中・確かめた結果と、うまくいかないときに何をすればよいか。
+ * 常設のライブリージョンの中に置くため、Alert 自身には読み上げの役割を付けない
+ */
+function ConnectionStatus({ state }: { state: Exclude<ConnectionState, { kind: "idle" }> }) {
   if (state.kind === "checking") {
     return (
-      <output className="flex items-center gap-2 text-sm text-muted-foreground">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 aria-hidden className="size-4 animate-spin" />
         {state.endpoint} に接続しています…
-      </output>
+      </p>
     );
   }
 
@@ -172,12 +183,12 @@ function ConnectionStatus({ state }: { state: ConnectionState }) {
   switch (result.status) {
     case "connected":
       return result.models.length > 0 ? (
-        <output className="flex items-center gap-2 text-sm">
+        <p className="flex items-center gap-2 text-sm">
           <CheckCircle2 aria-hidden className="size-4 text-success" />
           Ollama につながりました（モデル {result.models.length} 個）。
-        </output>
+        </p>
       ) : (
-        <Alert tone="warning" title="モデルが入っていません">
+        <Alert tone="warning" title="モデルが入っていません" announce={false}>
           <p>
             Ollama にはつながりました。ターミナルで{" "}
             <code className="font-mono">{PULL_EXAMPLE}</code>{" "}
@@ -187,7 +198,7 @@ function ConnectionStatus({ state }: { state: ConnectionState }) {
       );
     case "unreachable":
       return (
-        <Alert tone="error" title="Ollama につながりませんでした">
+        <Alert tone="error" title="Ollama につながりませんでした" announce={false}>
           <p>
             Ollama が起動しているか、接続先（{endpoint}
             ）のポート番号が合っているかを確かめてください。
@@ -196,7 +207,11 @@ function ConnectionStatus({ state }: { state: ConnectionState }) {
       );
     case "forbidden":
       return (
-        <Alert tone="error" title="Ollama がこのページからの接続を許可していません">
+        <Alert
+          tone="error"
+          title="Ollama がこのページからの接続を許可していません"
+          announce={false}
+        >
           <p>
             Ollama 側で、このページ（{window.location.origin}
             ）からの接続を許可する設定（環境変数 OLLAMA_ORIGINS）をしてから、Ollama
@@ -206,7 +221,7 @@ function ConnectionStatus({ state }: { state: ConnectionState }) {
       );
     case "timeout":
       return (
-        <Alert tone="error" title="Ollama から応答がありませんでした">
+        <Alert tone="error" title="Ollama から応答がありませんでした" announce={false}>
           <p>
             Ollama
             が起動しているかを確かめてください。起動した直後は応答が遅れることがあるため、少し待ってからもう一度お試しください。
@@ -215,13 +230,17 @@ function ConnectionStatus({ state }: { state: ConnectionState }) {
       );
     case "http-error":
       return (
-        <Alert tone="error" title={`Ollama がエラーを返しました（HTTP ${result.httpStatus}）`}>
+        <Alert
+          tone="error"
+          title={`Ollama がエラーを返しました（HTTP ${result.httpStatus}）`}
+          announce={false}
+        >
           <p>接続先が Ollama かを確かめ、Ollama を起動し直してからもう一度お試しください。</p>
         </Alert>
       );
     case "invalid-response":
       return (
-        <Alert tone="error" title="接続先が Ollama ではないようです">
+        <Alert tone="error" title="接続先が Ollama ではないようです" announce={false}>
           <p>
             接続先（{endpoint}）のポート番号が、Ollama のもの（既定は 11434）かを確かめてください。
           </p>

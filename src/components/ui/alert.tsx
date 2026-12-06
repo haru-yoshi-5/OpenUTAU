@@ -22,13 +22,18 @@ interface AlertProps {
   tone: Tone;
   title: string;
   children: ReactNode;
+  /**
+   * 表示されたときに読み上げさせるか（既定は true）。
+   * 常に置いてあるライブリージョンの中で中身を入れ替える場合は false にし、読み上げを二重にしない
+   */
+  announce?: boolean;
 }
 
-export function Alert({ tone, title, children }: AlertProps) {
+export function Alert({ tone, title, children, announce = true }: AlertProps) {
   const { box, icon } = styles[tone];
   return (
     <div
-      role={tone === "error" ? "alert" : "status"}
+      role={announce ? (tone === "error" ? "alert" : "status") : undefined}
       className={`flex gap-2.5 rounded-lg border px-4 py-3 text-sm ${box}`}
     >
       <span className="mt-0.5 shrink-0">{icon}</span>

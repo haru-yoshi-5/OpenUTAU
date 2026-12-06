@@ -35,9 +35,11 @@ export function useOllamaConnection() {
     current.current = null;
 
     if (result.status === "connected") {
-      // 選んでいたモデルが無くなっていれば（未選択を含む）、一覧の先頭を選ぶ
+      // 選んでいたモデルが無くなっていれば（未選択を含む）、一覧の先頭を選ぶ。
+      // 一覧が空（モデルを入れ直している途中など）なら、選んでいたモデルは消さずに残す
       const { model, setModel } = useAiSettingsStore.getState();
-      if (!result.models.some((m) => m.name === model)) setModel(result.models[0]?.name ?? null);
+      const first = result.models[0];
+      if (first && !result.models.some((m) => m.name === model)) setModel(first.name);
     }
     setState({ kind: "done", endpoint, result });
   }, []);
