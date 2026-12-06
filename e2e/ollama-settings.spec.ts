@@ -113,10 +113,14 @@ test("接続先を書き換えると、前の接続先での結果を消す", as
   await expect(endpointInput(page)).toHaveAttribute("aria-invalid", "true");
   await expect(card(page)).not.toContainText("Ollama につながりました");
 
-  // 既定に戻すと、入力の誤りの表示も消える
+  // 書き換え始めると、入力の誤りの表示も消える（次に押したときに検証し直す）
+  await endpointInput(page).fill("http://example.co");
+  await expect(endpointInput(page)).not.toHaveAttribute("aria-invalid");
+  await expect(card(page)).not.toContainText("いずれかにしてください");
+
+  // 既定に戻すと、既定の接続先が入る
   await card(page).getByRole("button", { name: "既定に戻す" }).click();
   await expect(endpointInput(page)).toHaveValue(OLLAMA);
-  await expect(endpointInput(page)).not.toHaveAttribute("aria-invalid");
 });
 
 test("Ollama が動いていなければ、起動を確かめるよう案内する", async ({ page }) => {

@@ -36,9 +36,13 @@ export function OllamaSettings() {
   const [inputError, setInputError] = useState<string | null>(null);
   const { state, check, reset } = useOllamaConnection();
 
-  /** 接続先を書き換えたら、前の接続先での結果は消す（新しい入力への答えに見えないように） */
+  /**
+   * 接続先を書き換えたら、前の接続先での結果と、入力の誤りの表示を消す
+   * （新しい入力への答えに見えないように。誤りは次に「接続を確認」を押したときに検証し直す）
+   */
   const changeDraft = (value: string) => {
     setDraft(value);
+    setInputError(null);
     if (state.kind !== "idle") reset();
   };
 
@@ -89,13 +93,7 @@ export function OllamaSettings() {
               接続を確認
             </Button>
             {draft !== DEFAULT_OLLAMA_ENDPOINT && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  changeDraft(DEFAULT_OLLAMA_ENDPOINT);
-                  setInputError(null);
-                }}
-              >
+              <Button variant="ghost" onClick={() => changeDraft(DEFAULT_OLLAMA_ENDPOINT)}>
                 既定に戻す
               </Button>
             )}
