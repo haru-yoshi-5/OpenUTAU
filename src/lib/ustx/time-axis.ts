@@ -7,6 +7,7 @@ interface TempoSegment {
   tick: number;
   ms: number;
   msPerTick: number;
+  bpm: number;
 }
 
 /**
@@ -33,6 +34,7 @@ export class TimeAxis {
         tick: tempo.position,
         ms,
         msPerTick: 60000 / (tempo.bpm * RESOLUTION),
+        bpm: tempo.bpm,
       });
     }
     this.segments = segments;
@@ -46,6 +48,11 @@ export class TimeAxis {
   msToTick(ms: number): number {
     const seg = this.findByMs(ms);
     return seg.tick + (ms - seg.ms) / seg.msPerTick;
+  }
+
+  /** その位置（プロジェクト先頭からの tick）でのテンポ（BPM） */
+  bpmAt(tick: number): number {
+    return this.findByTick(tick).bpm;
   }
 
   private findByTick(tick: number): TempoSegment {
