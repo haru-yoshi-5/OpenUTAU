@@ -63,6 +63,11 @@ Phase 1（USTX ビューア）、Phase 2（調声機能）、Phase 3（比較・
   - 再シリアライズした結果を読み込み直し、元データと一致するかを検証します。
   - 一致しない場合は出力を止めます。
   - OpenUtau 本体で保存した USTX を使い、無編集ならバイト単位で一致すること、編集したときは該当する行だけが変わることを自動テストで確かめています（手作業での確認手順は `src/lib/ustx/__fixtures__/README.md`）。
+- **ローカル AI の接続設定（Phase 4 で作成中）**
+  - この PC で動く [Ollama](https://ollama.com/) につなぎ、使うモデルを選べます。準備の手順は「[ローカル AI（Ollama）の準備](#ローカル-aiollamaの準備)」を参照してください。
+  - 接続先は localhost・127.0.0.1・[::1] だけを受け付け、USTX の中身を PC の外に送りません。
+  - 通信するのは「接続を確認」を押したときだけです。つながらない・接続元が許可されていない・モデルが無いなど、うまくいかない理由ごとに対処を案内します。
+  - 接続先と選んだモデルはブラウザに保存します。AI による調声の提案は今後追加します。
 
 ### ピッチ計算
 
@@ -86,6 +91,7 @@ OpenUtau の `RenderPhrase` と同じ順序で重ねます。
 | 状態管理       | Zustand                                                          |
 | USTX 解析      | `yaml`（Document API で元の構造を保持）+ Zod                     |
 | E2E テスト     | Playwright（インストール済みの Google Chrome を使用）            |
+| ローカル AI    | Ollama（ブラウザから localhost の API に直接つなぐ）             |
 
 ### ディレクトリ構成
 
@@ -93,8 +99,10 @@ OpenUtau の `RenderPhrase` と同じ順序で重ねます。
 src/
 ├── lib/ustx/            USTX の読み込み・書き出し・ピッチ計算（フレームワーク非依存）
 ├── lib/tuning/          調声のテクニック（しゃくり・フォールなど）と表現プリセットの計算
-├── stores/              Zustand ストア（プロジェクト・表示状態・編集と Undo/Redo）
+├── lib/ai/              ローカル AI（Ollama）との通信（接続先の検証・モデル一覧の取得）
+├── stores/              Zustand ストア（プロジェクト・表示状態・編集と Undo/Redo・AI の設定）
 ├── features/
+│   ├── ai/              ローカル AI の接続設定
 │   ├── piano-roll/      Konva のピアノロール、座標計算、手動ピッチ編集
 │   ├── presets/         調声プリセットのパネルと候補の計算
 │   └── viewer/          ビューア画面
@@ -119,6 +127,23 @@ E2E テストは、インストール済みの Google Chrome で動かします�
 
 `public/samples/demo.ustx` は、メロディと歌詞を自作したデモ用サンプルです。歌声ライブラリは指定していません。
 
+## ローカル AI（Ollama）の準備
+
+AI の機能を使う場合だけ必要です。使わなければ、Ollama が無くてもほかの機能はすべて動きます。
+
+1. [Ollama](https://ollama.com/download) をインストールして起動します。Windows では `winget install Ollama.Ollama` でも入れられます。
+2. ターミナルでモデルを入れます（例：`ollama pull qwen2.5:3b`。約 1.9GB）。
+3. KOEBIT でファイルを開き、「ローカル AI（Ollama）」の「接続を確認」を押します。つながると、使うモデルを選べます。
+
+Ollama は、既定の設定のままで `localhost` と `127.0.0.1` のページからの接続を許可します（ポート番号は問いません）。そのため、`npm run dev`（http://localhost:5173）や `npm run preview` で開いた KOEBIT からは、設定を変えずにつながります。
+
+それ以外のアドレスで配信した KOEBIT から使う場合は、Ollama 側でそのアドレス（origin）を環境変数 `OLLAMA_ORIGINS` に設定してから、Ollama を起動し直してください。設定していないと、画面に「Ollama がこのページからの接続を許可していません」と表示されます。
+
+- Windows：タスクトレイのアイコンから Ollama を終了し、「環境変数を編集」でユーザー環境変数 `OLLAMA_ORIGINS` に origin（例：`https://example.github.io`）を設定してから、スタートメニューで Ollama を起動し直します。複数ある場合はカンマで区切ります。
+- macOS・Linux：[Ollama の FAQ](https://docs.ollama.com/faq) にある、環境変数の設定方法に従ってください。
+
+Windows 版 Ollama 0.40.21 で、既定の設定で localhost からつながること、許可していない origin では上の表示になること、`OLLAMA_ORIGINS` を設定して起動し直すとつながることを確かめています。
+
 ## ロードマップ
 
 - [x] Phase 1：USTX ビューア
@@ -132,7 +157,11 @@ E2E テストは、インストール済みの Google Chrome で動かします�
   - [x] 読み込み時のピッチカーブを重ねて比べる表示
   - [x] OpenUtau との往復検証の自動テスト
   - [x] 編集したノートの目印と、ノート一覧での編集前後の比較
-- [ ] Phase 4：ローカル AI による調声支援（Ollama。AI はプリセットの種類とパラメータを提案し、AI が使えなくても主要機能は動作する）
+- [ ] Phase 4：ローカル AI による調声支援（[#27](https://github.com/haru-yoshi-5/OpenUTAU/issues/27)。Ollama。AI はプリセットの種類とパラメータを提案し、AI が使えなくても主要機能は動作する）
+  - [x] Ollama 接続の土台：接続先の設定、接続確認、モデル一覧
+  - [ ] AI に渡す入力と、答えの検証
+  - [ ] AI の提案を候補として見比べるパネル
+  - [ ] プリセットの細かいパラメータまで提案する
 - [ ] Phase 5：品質改善（大規模 USTX の検証、描画性能、互換性）
 
 企画書では Phase 3 に置いていた Undo / Redo と編集後の書き出しは、編集機能と同時に必要になるため Phase 2 に前倒ししています。
