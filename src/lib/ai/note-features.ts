@@ -78,12 +78,14 @@ const phrasePosition = (connectedToPrev: boolean, isPhraseEnd: boolean): PhraseP
 export function extractNoteFeatures(input: PresetInput): NoteFeatures | null {
   const { notes, targets, partPosition, timeAxis } = input;
   const features: NoteFeature[] = [];
+  const durations: number[] = [];
   // 選ぶノートが多くても引数の上限に当たらないよう、最小・最大は走査しながら求める
   let lowTone = Infinity;
   let highTone = -Infinity;
   let minBpm = Infinity;
   let maxBpm = -Infinity;
   let longNoteCount = 0;
+  let phraseEndCount = 0;
 
   notes.forEach((note, i) => {
     if (!targets.has(note.index)) return;
@@ -91,37 +93,42 @@ export function extractNoteFeatures(input: PresetInput): NoteFeatures | null {
     const durationMs = timeAxis.tickToMs(start + note.duration) - timeAxis.tickToMs(start);
     const bpm = timeAxis.bpmAt(start);
     const end = note.position + note.duration;
-    const prev = notes[i - 1];
     const next = notes[i + 1];
-    const connectedToPrev = prev !== undefined && prev.position + prev.duration === note.position;
-    const connectedToNext = next !== undefined && next.position === end;
     const isPhraseEnd = !next || next.position > end;
-    features.push({
-      lyric: truncateChars(note.lyric, MAX_LYRIC_CHARS),
-      tone: toneName(note.tone),
-      durationMs: Math.round(durationMs),
-      fromPrev: connectedToPrev ? note.tone - prev.tone : null,
-      toNext: connectedToNext ? next.tone - note.tone : null,
-      phrase: phrasePosition(connectedToPrev, isPhraseEnd),
-    });
+    const roundedDuration = Math.round(durationMs);
+    durations.push(roundedDuration);
+    if (isPhraseEnd) phraseEndCount++;
+    if (features.length < MAX_DETAILED_NOTES) {
+      const prev = notes[i - 1];
+      const connectedToPrev = prev !== undefined && prev.position + prev.duration === note.position;
+      const connectedToNext = next !== undefined && next.position === end;
+      features.push({
+        lyric: truncateChars(note.lyric, MAX_LYRIC_CHARS),
+        tone: toneName(note.tone),
+        durationMs: roundedDuration,
+        fromPrev: connectedToPrev ? note.tone - prev.tone : null,
+        toNext: connectedToNext ? next.tone - note.tone : null,
+        phrase: phrasePosition(connectedToPrev, isPhraseEnd),
+      });
+    }
     lowTone = Math.min(lowTone, note.tone);
     highTone = Math.max(highTone, note.tone);
     minBpm = Math.min(minBpm, bpm);
     maxBpm = Math.max(maxBpm, bpm);
     if (durationMs >= LONG_NOTE_MS) longNoteCount++;
   });
-  if (features.length === 0) return null;
+  if (durations.length === 0) return null;
 
-  const durations = features.map((f) => f.durationMs).sort((a, b) => a - b);
+  durations.sort((a, b) => a - b);
   return {
     summary: {
-      noteCount: features.length,
+      noteCount: durations.length,
       bpm: { min: round1(minBpm), max: round1(maxBpm) },
       durationMs: { min: durations[0], median: median(durations), max: durations.at(-1) ?? 0 },
       toneRange: { low: toneName(lowTone), high: toneName(highTone) },
       longNoteCount,
-      phraseEndCount: features.filter((f) => f.phrase === "end" || f.phrase === "single").length,
+      phraseEndCount,
     },
-    notes: features.slice(0, MAX_DETAILED_NOTES),
+    notes: features,
   };
 }
