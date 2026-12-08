@@ -22,6 +22,16 @@ describe("TimeAxis", () => {
     expect(axis.msToTick(changeMs + beatMs(60))).toBeCloseTo(RESOLUTION * 5);
   });
 
+  it("その位置のテンポを返す（変更の位置ちょうどでは変更後、先頭より前は最初のテンポ）", () => {
+    const axis = new TimeAxis([
+      { position: RESOLUTION, bpm: 150 },
+      { position: RESOLUTION * 4, bpm: 60 },
+    ]);
+    expect(axis.bpmAt(-RESOLUTION)).toBe(150);
+    expect(axis.bpmAt(RESOLUTION * 4 - 1)).toBe(150);
+    expect(axis.bpmAt(RESOLUTION * 4)).toBe(60);
+  });
+
   it("先頭より前・最初のテンポより前は、最初の区間の速さで外挿する", () => {
     const axis = new TimeAxis([{ position: RESOLUTION, bpm: 120 }]);
     expect(axis.tickToMs(-RESOLUTION)).toBeCloseTo(-500);

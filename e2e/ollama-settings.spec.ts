@@ -152,6 +152,38 @@ test("モデルが入っていなければ、入れ方を案内する", async ({
   await expect(card(page)).toContainText("ollama pull");
 });
 
+test("クラウドで動くモデルは選択肢に含めず、外したことを案内する", async ({ page }) => {
+  await mockOllama(page, (route) =>
+    fulfillJson(route, {
+      models: [
+        ...MODELS.models,
+        { name: "gpt-oss:120b-cloud", remote_host: "https://ollama.com:443", remote_model: "x" },
+      ],
+    }),
+  );
+  await openSample(page);
+  await checkButton(page).click();
+  await expect(liveStatus(page)).toContainText("Ollama につながりました（モデル 2 個）");
+  await expect(liveStatus(page)).toContainText("クラウドで動くモデル（1 個）");
+  await expect(modelSelect(page).locator("option")).toHaveText([
+    "gemma3:1b（999.89M・0.8GB）",
+    "qwen2.5:3b（3.1B・1.9GB）",
+  ]);
+});
+
+test("クラウドで動くモデルしか無ければ、この PC で動くモデルを入れるよう案内する", async ({
+  page,
+}) => {
+  await mockOllama(page, (route) =>
+    fulfillJson(route, { models: [{ name: "gpt-oss:120b-cloud", remote_host: "x" }] }),
+  );
+  await openSample(page);
+  await checkButton(page).click();
+  await expect(liveStatus(page)).toContainText("この PC で動くモデルが入っていません");
+  await expect(liveStatus(page)).toContainText("クラウドで動くモデル（1 個）");
+  await expect(modelSelect(page)).toBeHidden();
+});
+
 test("キーボードで確かめても、フォーカスはボタンに残り、結果はライブリージョンで伝える", async ({
   page,
 }) => {
