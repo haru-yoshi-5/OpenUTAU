@@ -264,6 +264,18 @@ const chatCalls = (fetch: ReturnType<typeof fakeFetch>) =>
   fetch.mock.calls.filter(([input]) => urlOf(input).endsWith("/api/chat"));
 
 describe("requestSuggestion", () => {
+  it("一覧取得のリダイレクトを拒否し、到達確認も提案の送信も行わない", async () => {
+    const fetch = fakeFetch(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await requestSuggestion(ENDPOINT, MODEL, FEATURES, { fetch })).toEqual({
+      status: "unreachable",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      `${ENDPOINT}/api/tags`,
+      expect.objectContaining({ redirect: "error" }),
+    );
+  });
+
   it("モデルを確かめてから /api/chat に送り、答えを提案として返す", async () => {
     const fetch = ollamaFetch();
     expect(await requestSuggestion(ENDPOINT, MODEL, FEATURES, { fetch })).toEqual({

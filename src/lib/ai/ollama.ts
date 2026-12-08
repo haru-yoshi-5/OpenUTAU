@@ -151,20 +151,29 @@ function withTimeout(outer: AbortSignal | undefined, timeoutMs: number) {
  */
 export async function checkConnection(
   endpoint: string,
-  {
-    fetch: doFetch = globalThis.fetch,
-    signal,
-    timeoutMs = DEFAULT_TIMEOUT_MS,
-  }: RequestOptions = {},
+  options: RequestOptions = {},
+): Promise<ConnectionResult> {
+  return fetchModelList(endpoint, options, "connection-check");
+}
+
+async function fetchModelList(
+  endpoint: string,
+  { fetch: doFetch = globalThis.fetch, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions,
+  purpose: "connection-check" | "suggestion",
 ): Promise<ConnectionResult> {
   const guard = withTimeout(signal, timeoutMs);
   try {
     let res: Response;
     try {
-      res = await doFetch(`${endpoint}/api/tags`, { signal: guard.signal, cache: "no-store" });
+      res = await doFetch(`${endpoint}/api/tags`, {
+        signal: guard.signal,
+        cache: "no-store",
+        redirect: "error",
+      });
     } catch {
       const stopped = guard.stopped();
       if (stopped) return stopped;
+      if (purpose === "suggestion") return { status: "unreachable" };
       // ブラウザは「つながらない」と「接続元が許可されていない（CORS）」を、どちらも同じ TypeError にする。
       // 応答の中身を読まない no-cors で送り直し、届くなら、Ollama は動いているが接続元を拒んでいると分かる。
       // 送り直しは最初の要求と同じ待ち時間の中で行うため、失敗までに時間がかかると「時間切れ」になる
@@ -257,11 +266,15 @@ export async function requestSuggestion(
 
   const guard = withTimeout(signal, timeoutMs);
   try {
-    const connection = await checkConnection(origin, {
-      fetch: doFetch,
-      signal: guard.signal,
-      timeoutMs: Math.min(DEFAULT_TIMEOUT_MS, timeoutMs),
-    });
+    const connection = await fetchModelList(
+      origin,
+      {
+        fetch: doFetch,
+        signal: guard.signal,
+        timeoutMs: Math.min(DEFAULT_TIMEOUT_MS, timeoutMs),
+      },
+      "suggestion",
+    );
     if (connection.status !== "connected") return guard.stopped() ?? connection;
     if (connection.remoteModels.includes(model)) return { status: "cloud-model" };
     if (!connection.models.some((m) => m.name === model)) return { status: "model-not-found" };
