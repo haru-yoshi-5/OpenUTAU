@@ -163,6 +163,17 @@ function SetupGuide() {
   );
 }
 
+/** クラウドで動くモデルを選択肢から外したことの案内。無ければ何も出さない */
+function RemoteModelsNote({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      クラウドで動くモデル（{count} 個）は、歌詞などを PC
+      の外に送ることになるため、選択肢に含めていません。
+    </p>
+  );
+}
+
 /**
  * 確かめている途中・確かめた結果と、うまくいかないときに何をすればよいか。
  * 常設のライブリージョンの中に置くため、Alert 自身には読み上げの役割を付けない
@@ -181,17 +192,21 @@ function ConnectionStatus({ state }: { state: Exclude<ConnectionState, { kind: "
   switch (result.status) {
     case "connected":
       return result.models.length > 0 ? (
-        <p className="flex items-center gap-2 text-sm">
-          <CheckCircle2 aria-hidden className="size-4 text-success" />
-          Ollama につながりました（モデル {result.models.length} 個）。
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="flex items-center gap-2 text-sm">
+            <CheckCircle2 aria-hidden className="size-4 shrink-0 text-success" />
+            Ollama につながりました（モデル {result.models.length} 個）。
+          </p>
+          <RemoteModelsNote count={result.remoteModels.length} />
+        </div>
       ) : (
-        <Alert tone="warning" title="モデルが入っていません" announce={false}>
+        <Alert tone="warning" title="この PC で動くモデルが入っていません" announce={false}>
           <p>
             Ollama にはつながりました。ターミナルで{" "}
             <code className="font-mono">{PULL_EXAMPLE}</code>{" "}
             などを実行してモデルを入れてから、もう一度「接続を確認」を押してください。
           </p>
+          <RemoteModelsNote count={result.remoteModels.length} />
         </Alert>
       );
     case "unreachable":
