@@ -1,11 +1,11 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { fulfillJson, OLLAMA_URL } from "./ollama-mock";
 
 /*
  * AI に提案してもらう（Phase 4-3）を、実際のブラウザで確かめる。
  * Ollama への通信はすべて page.route で差し替え、手元で動いている Ollama には触れない。
  */
 
-const ORIGIN = "http://localhost:5173";
 const MODEL = "qwen2.5:3b";
 const TAGS = {
   models: [{ name: MODEL, size: 1_929_912_432, details: { parameter_size: "3.1B" } }],
@@ -15,15 +15,6 @@ const ANSWER = {
   strength: 73,
   reason: "音の出だしを少し越えて、明るい印象にします。",
 };
-
-/** ページの外（別のポート）への要求なので、読めるように CORS の許可を付けて返す */
-const fulfillJson = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({
-    status,
-    contentType: "application/json",
-    headers: { "Access-Control-Allow-Origin": ORIGIN },
-    body: JSON.stringify(body),
-  });
 
 const chatBody = (answer: unknown) => ({
   message: {
@@ -38,7 +29,7 @@ const chatBody = (answer: unknown) => ({
  */
 async function mockOllama(page: Page, chat: (route: Route) => Promise<void> | void) {
   const requests: string[] = [];
-  await page.route(/^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):(?!5173)\d+\//, (route) => {
+  await page.route(OLLAMA_URL, (route) => {
     const req = route.request();
     requests.push(`${req.method()} ${new URL(req.url()).pathname}`);
     return req.url().endsWith("/api/tags") ? fulfillJson(route, TAGS) : chat(route);

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { UstxError } from "../lib/ustx/errors";
 import { serializeVerified } from "../lib/ustx/export";
 import { LIMITS, type LoadedUstx, loadUstx, validateFileMeta } from "../lib/ustx/load";
+import { useAiSuggestionStore } from "./ai-suggestion-store";
 import { useEditStore } from "./edit-store";
 import { usePresetStore } from "./preset-store";
 import { useSelectionStore } from "./selection-store";
@@ -58,6 +59,8 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
 
   loadBytes: async (fileName, getBytes) => {
     const request = ++latestRequest;
+    // AI への依頼は今のファイルのノートについてのものなので、読み込みを始めたら持ち越さない
+    useAiSuggestionStore.getState().reset();
     set({ load: { status: "loading" } });
     try {
       const bytes = await getBytes();
@@ -104,7 +107,10 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
     const count = load.loaded.project.voiceParts.length;
     if (!Number.isInteger(index) || index < 0 || index >= count) return;
     // 候補は表示していたパートの選択から作るため、別のパートへは持ち越さない
-    if (index !== get().partIndex) usePresetStore.getState().stopPreview();
+    if (index !== get().partIndex) {
+      usePresetStore.getState().stopPreview();
+      useAiSuggestionStore.getState().reset();
+    }
     set({ partIndex: index });
   },
 
@@ -113,6 +119,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
     useEditStore.getState().reset(null);
     useSelectionStore.getState().clear();
     usePresetStore.getState().reset();
+    useAiSuggestionStore.getState().reset();
     set({ load: { status: "idle" }, partIndex: 0 });
   },
 }));

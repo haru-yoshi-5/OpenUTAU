@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { chatAnswer, fakeFetch, hang, json, tags } from "../lib/ai/fake-fetch";
 import type { Note } from "../lib/ustx/load";
 import { RESOLUTION, TimeAxis } from "../lib/ustx/time-axis";
 import { noteSchema } from "../lib/ustx/types";
@@ -24,37 +25,21 @@ const makeNote = (index: number, position: number, tone: number): Note => ({
 const NOTES = [makeNote(0, 0, 60), makeNote(1, RESOLUTION, 64), makeNote(2, RESOLUTION * 2, 62)];
 const timeAxis = new TimeAxis([{ position: 0, bpm: 120 }]);
 
-const json = (body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
-
-const TAGS = { models: [{ name: MODEL }] };
-const chat = (answer: unknown) => ({ message: { content: JSON.stringify(answer) } });
-
-const isTags = (input: string | URL | Request) =>
-  (input instanceof Request ? input.url : input.toString()).endsWith("/api/tags");
+const TAGS = tags(MODEL);
 
 /** /api/tags には一覧を返し、/api/chat には answer を返す偽の Ollama */
-const ollama =
-  (answer: unknown): typeof fetch =>
-  async (input) =>
-    isTags(input) ? json(TAGS) : json(chat(answer));
+const ollama = (answer: unknown) =>
+  fakeFetch((url) => (url.endsWith("/api/tags") ? json(TAGS) : json(chatAnswer(answer))));
 
 /** /api/chat に届いたら、中断されるまで答えない偽の Ollama。届いたことを知らせる */
 function hangingOllama() {
   let arrived!: () => void;
   const chatArrived = new Promise<void>((resolve) => (arrived = resolve));
-  const fetch: typeof globalThis.fetch = (input, init) => {
-    if (isTags(input)) return Promise.resolve(json(TAGS));
+  const fetch = fakeFetch((url, init) => {
+    if (url.endsWith("/api/tags")) return json(TAGS);
     arrived();
-    return new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () =>
-        reject(new DOMException("aborted", "AbortError")),
-      );
-    });
-  };
+    return hang(init);
+  });
   return { fetch, chatArrived };
 }
 
@@ -114,20 +99,15 @@ describe("useAiSuggestionStore", () => {
   });
 
   it("選んだノートが無ければ、頼まない", async () => {
-    let called = false;
-    await store.getState().request(
-      request(async () => {
-        called = true;
-        return json(TAGS);
-      }, []),
-    );
-    expect(called).toBe(false);
+    const fetch = ollama({ presetId: "natural", strength: 70 });
+    await store.getState().request(request(fetch, []));
+    expect(fetch).not.toHaveBeenCalled();
     expect(store.getState().state).toEqual({ kind: "idle" });
   });
 
   it("強さ 0 の答えは、壊れた答えではなく「提案が無い」として扱う", async () => {
     await store.getState().request(request(ollama({ presetId: "natural", strength: 0 })));
-    expect(store.getState().state).toEqual({ kind: "no-suggestion", model: MODEL });
+    expect(store.getState().state).toEqual({ kind: "no-suggestion" });
     expect(usePresetStore.getState().previewing).toBe(false);
   });
 
@@ -155,7 +135,7 @@ describe("useAiSuggestionStore", () => {
     const { fetch, chatArrived } = hangingOllama();
     const pending = store.getState().request(request(fetch));
     await chatArrived;
-    store.getState().cancel();
+    store.getState().reset();
     await pending;
     expect(store.getState().state).toEqual({ kind: "idle" });
     expect(usePresetStore.getState().previewing).toBe(false);

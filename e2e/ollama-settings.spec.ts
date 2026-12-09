@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { fulfillJson, OLLAMA_URL, ORIGIN } from "./ollama-mock";
 
 /*
  * ローカル AI（Ollama）の接続設定（Phase 4-1）を、実際のブラウザで確かめる。
@@ -6,7 +7,6 @@ import { expect, type Page, type Route, test } from "@playwright/test";
  */
 
 const OLLAMA = "http://localhost:11434";
-const ORIGIN = "http://localhost:5173";
 
 const MODELS = {
   models: [
@@ -15,19 +15,10 @@ const MODELS = {
   ],
 };
 
-/** ページの外（別のポート）への要求なので、読めるように CORS の許可を付けて返す */
-const fulfillJson = (route: Route, body: unknown) =>
-  route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    headers: { "Access-Control-Allow-Origin": ORIGIN },
-    body: JSON.stringify(body),
-  });
-
 /** localhost の Ollama らしい通信を数え、handler で応答を決める */
 async function mockOllama(page: Page, handler: (route: Route) => Promise<void>) {
   const requests: string[] = [];
-  await page.route(/^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):(?!5173)\d+\//, (route) => {
+  await page.route(OLLAMA_URL, (route) => {
     requests.push(route.request().url());
     return handler(route);
   });

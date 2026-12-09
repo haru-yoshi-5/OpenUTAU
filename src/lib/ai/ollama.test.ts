@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
+import { chatAnswer, fakeFetch, hang, json, urlOf } from "./fake-fetch";
 import type { NoteFeatures } from "./note-features";
 import {
   checkConnection,
@@ -36,25 +37,6 @@ describe("parseEndpoint", () => {
     expect(parseEndpoint(input)).toEqual({ ok: false, reason: expect.stringContaining(reason) });
   });
 });
-
-/** fetch の偽物。呼ばれた URL と mode を記録する */
-function fakeFetch(handler: (url: string, init: RequestInit) => Promise<Response>) {
-  return vi.fn<typeof fetch>((input, init = {}) => handler(urlOf(input), init));
-}
-
-const urlOf = (input: RequestInfo | URL) =>
-  input instanceof Request ? input.url : input.toString();
-
-const json = (body: unknown, status = 200) =>
-  Promise.resolve(new Response(JSON.stringify(body), { status }));
-
-/** signal が止まるまで待ち、止まったら fetch と同じく例外を投げる */
-const hang = (init: RequestInit) =>
-  new Promise<Response>((_, reject) => {
-    // 本物の fetch と同じく、止まった signal を渡されたらすぐに失敗する
-    if (init.signal?.aborted) reject(new DOMException("aborted", "AbortError"));
-    init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-  });
 
 const ENDPOINT = DEFAULT_OLLAMA_ENDPOINT;
 
@@ -253,8 +235,7 @@ const ANSWER = { presetId: "natural", strength: 70, reason: "長い音が 1 つ�
 
 /** /api/tags と /api/chat に答える fetch の偽物。chat には /api/chat への応答を渡す */
 function ollamaFetch(
-  chat: (init: RequestInit) => Promise<Response> = () =>
-    json({ message: { role: "assistant", content: JSON.stringify(ANSWER) } }),
+  chat: (init: RequestInit) => Promise<Response> = () => json(chatAnswer(ANSWER)),
   tags: unknown = { models: [{ name: MODEL }] },
 ) {
   return fakeFetch((url, init) => (url.endsWith("/api/tags") ? json(tags) : chat(init)));

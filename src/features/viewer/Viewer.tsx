@@ -334,7 +334,6 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
                     partIndex={partIndex}
                     selected={selected}
                     timeAxis={timeAxis}
-                    changeCount={candidateChanges.length}
                   />
                 }
               />

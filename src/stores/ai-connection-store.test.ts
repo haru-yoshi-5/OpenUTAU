@@ -1,24 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { fakeFetch, hang, json, tags } from "../lib/ai/fake-fetch";
 import { useAiConnectionStore } from "./ai-connection-store";
 import { useAiSettingsStore } from "./ai-settings-store";
 
 const ENDPOINT = "http://localhost:11434";
 
-const json = (body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
-
-const tags = (...names: string[]) => ({ models: names.map((name) => ({ name })) });
-
 /** 中断されるまで答えない fetch */
-const hangingFetch: typeof fetch = (_input, init) =>
-  new Promise((_resolve, reject) => {
-    init?.signal?.addEventListener("abort", () =>
-      reject(new DOMException("aborted", "AbortError")),
-    );
-  });
+const hangingFetch = fakeFetch((_url, init) => hang(init));
 
 beforeEach(() => {
   useAiConnectionStore.getState().reset();

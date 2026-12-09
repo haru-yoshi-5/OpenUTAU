@@ -9,7 +9,6 @@ import type { Suggestion } from "../lib/ai/suggestion";
 import { clamp } from "../lib/math";
 import type { PresetInput } from "../lib/tuning/presets";
 import { STRENGTH_STEP, usePresetStore } from "./preset-store";
-import { useProjectStore } from "./project-store";
 import { useSelectionStore } from "./selection-store";
 
 /** 提案を頼んだときの対象（どのパートの、どのノートか） */
@@ -26,11 +25,11 @@ export type SuggestionFailure = Exclude<
 
 export type SuggestionState =
   | { kind: "idle" }
-  | { kind: "requesting"; model: string; target: SuggestionTarget }
+  | { kind: "requesting"; model: string }
   /** 提案を受け、プリセットのパネルに反映した（強さは STRENGTH_STEP の倍数に丸めたもの） */
   | { kind: "suggested"; model: string; target: SuggestionTarget; suggestion: Suggestion }
   /** AI が「当てはまるプリセットが無い」（強さ 0）と答えた。壊れた答えとは分けて案内する */
-  | { kind: "no-suggestion"; model: string }
+  | { kind: "no-suggestion" }
   | { kind: "failed"; model: string; failure: SuggestionFailure };
 
 export interface SuggestionRequest {
@@ -47,26 +46,26 @@ interface AiSuggestionState {
   state: SuggestionState;
   /** 提案を頼む。頼み直したときは前の依頼を中断する。選んだノートが無ければ何もしない */
   request: (req: SuggestionRequest) => Promise<void>;
-  /** 利用者が中断した。待っていた提案を捨て、何もしていない状態に戻す */
-  cancel: () => void;
-  /** 結果の表示を消す（ファイルを読み込み直したとき・閉じたとき・パートを切り替えたとき） */
+  /**
+   * 待っている依頼を中断し、結果の表示も消して、何もしていない状態に戻す
+   * （利用者が中断したとき・ファイルを読み込み直したとき・閉じたとき・パートを切り替えたとき）
+   */
   reset: () => void;
 }
 
 /** 進行中の依頼。画面に出さないのでストアの状態には入れない */
 let current: AbortController | null = null;
 
-const abortCurrent = () => {
-  current?.abort();
-  current = null;
-};
-
 /** AI の強さを、スライダーの刻み（STRENGTH_STEP）の倍数に丸める（0 にはしない） */
 export const roundStrength = (strength: number): number =>
   clamp(Math.round(strength / STRENGTH_STEP) * STRENGTH_STEP, STRENGTH_STEP, 100);
 
-export const sameNotes = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
-  a === b || (a.size === b.size && [...a].every((n) => b.has(n)));
+function sameNotes(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const n of a) if (!b.has(n)) return false;
+  return true;
+}
 
 /**
  * 今の設定が、AI の提案のままかどうか。プリセット・強さ・選んだノートのどれかを手で変えたら、
@@ -97,11 +96,10 @@ export const useAiSuggestionStore = create<AiSuggestionState>()((set) => ({
   request: async ({ endpoint, model, partIndex, input, options = {} }) => {
     const features = extractNoteFeatures(input);
     if (!features) return;
-    abortCurrent();
+    current?.abort();
     const controller = new AbortController();
     current = controller;
-    const target: SuggestionTarget = { partIndex, notes: input.targets };
-    set({ state: { kind: "requesting", model, target } });
+    set({ state: { kind: "requesting", model } });
 
     const result = await requestSuggestion(endpoint, model, features, {
       ...options,
@@ -117,57 +115,42 @@ export const useAiSuggestionStore = create<AiSuggestionState>()((set) => ({
         strength: roundStrength(result.suggestion.strength),
       };
       // 先に状態を変えてから反映する（反映による設定の変更を、利用者の操作と取り違えないように）
+      const target = { partIndex, notes: input.targets };
       set({ state: { kind: "suggested", model, target, suggestion } });
       const preset = usePresetStore.getState();
       preset.setPreset(suggestion.presetId);
       preset.setStrength(suggestion.strength);
       preset.startPreview();
     } else if (result.status === "invalid-answer" && result.error === "zero-strength") {
-      set({ state: { kind: "no-suggestion", model } });
+      set({ state: { kind: "no-suggestion" } });
     } else {
       set({ state: { kind: "failed", model, failure: result } });
     }
   },
 
-  cancel: () => {
-    abortCurrent();
-    set({ state: { kind: "idle" } });
-  },
-
   reset: () => {
-    abortCurrent();
+    current?.abort();
+    current = null;
     set({ state: { kind: "idle" } });
   },
 }));
 
-/** 待っている間に前提（選んだノート・プリセット・強さ）が変わったら、依頼を中断する */
-const cancelIfRequesting = () => {
-  const { state, cancel } = useAiSuggestionStore.getState();
-  if (state.kind === "requesting") cancel();
-};
+/** 今の状態が kinds のどれかなら、依頼を中断して表示を消す */
+function resetIf(...kinds: SuggestionState["kind"][]) {
+  const { state, reset } = useAiSuggestionStore.getState();
+  if (kinds.includes(state.kind)) reset();
+}
 
 useSelectionStore.subscribe((next, prev) => {
   if (next.partIndex === prev.partIndex && sameNotes(next.notes, prev.notes)) return;
-  const { state, reset } = useAiSuggestionStore.getState();
   // 待っている依頼は中断する。前に選んでいたノートへの「失敗」「提案が無い」も、新しい選択への
   // 答えに見えないよう消す（受けた提案は残し、「設定を変えています」と示す）
-  if (state.kind === "requesting" || state.kind === "failed" || state.kind === "no-suggestion") {
-    reset();
-  }
+  resetIf("requesting", "failed", "no-suggestion");
 });
 
 usePresetStore.subscribe((next, prev) => {
-  if (next.presetId !== prev.presetId || next.strength !== prev.strength) cancelIfRequesting();
+  // 待っている間にプリセットや強さを手で変えたら、遅れて届く答えで上書きしないよう中断する
+  if (next.presetId !== prev.presetId || next.strength !== prev.strength) resetIf("requesting");
   // 候補を採用・却下したら、提案の役目は終わり（理由の表示を残さない。採用した名前は Undo の履歴に残る）
-  if (prev.previewing && !next.previewing) {
-    const { state, reset } = useAiSuggestionStore.getState();
-    if (state.kind === "suggested") reset();
-  }
-});
-
-// ファイルを読み込み直した・閉じた・パートを切り替えたら、依頼も結果の表示も持ち越さない
-useProjectStore.subscribe((next, prev) => {
-  if (next.load !== prev.load || next.partIndex !== prev.partIndex) {
-    useAiSuggestionStore.getState().reset();
-  }
+  if (prev.previewing && !next.previewing) resetIf("suggested");
 });
