@@ -23,6 +23,8 @@ interface AiSuggestionProps {
   /** 表示中のパートで選んでいるノートの Note.index */
   selected: ReadonlySet<number>;
   timeAxis: TimeAxis;
+  /** 候補で変わるノートの数（候補を表示していないときは 0） */
+  changeCount: number;
 }
 
 /** 頼めるか。頼めなければ、その理由（ボタンの説明として出す） */
@@ -55,7 +57,13 @@ function useReadiness(hasSelection: boolean): Readiness {
  * 受けた提案はプリセットのパネルに反映し、候補として表示する（採用・却下はパネルのボタンで行う）。
  * 接続を確かめるまでは押せない（使う前に勝手に通信しないため）
  */
-export function AiSuggestion({ part, partIndex, selected, timeAxis }: AiSuggestionProps) {
+export function AiSuggestion({
+  part,
+  partIndex,
+  selected,
+  timeAxis,
+  changeCount,
+}: AiSuggestionProps) {
   const reasonId = useId();
   const readiness = useReadiness(selected.size > 0);
   const state = useAiSuggestionStore((s) => s.state);
@@ -123,14 +131,22 @@ export function AiSuggestion({ part, partIndex, selected, timeAxis }: AiSuggesti
       )}
       {/* 結果を読み上げるため、枠は常に置いて中身だけを入れ替える */}
       <div aria-live="polite" aria-atomic="true">
-        <SuggestionStatus state={state} active={active !== null} />
+        <SuggestionStatus state={state} active={active !== null} changeCount={changeCount} />
       </div>
     </div>
   );
 }
 
 /** 待っている間・受けた提案・うまくいかなかったときの表示 */
-function SuggestionStatus({ state, active }: { state: SuggestionState; active: boolean }) {
+function SuggestionStatus({
+  state,
+  active,
+  changeCount,
+}: {
+  state: SuggestionState;
+  active: boolean;
+  changeCount: number;
+}) {
   switch (state.kind) {
     case "idle":
       return null;
@@ -149,9 +165,12 @@ function SuggestionStatus({ state, active }: { state: SuggestionState; active: b
         <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
           <p className="font-medium">AI の提案：{name}</p>
           {reason && <p className="text-muted-foreground">理由：{reason}</p>}
-          <p className="text-xs text-muted-foreground">
-            下の候補を見比べて、採用か却下を選んでください。
-          </p>
+          {/* 変わるノートが無ければ採用できないため、見比べる案内は出さない（下の状態表示が理由を示す） */}
+          {changeCount > 0 && (
+            <p className="text-xs text-muted-foreground">
+              下の候補を見比べて、採用か却下を選んでください。
+            </p>
+          )}
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
@@ -161,7 +180,7 @@ function SuggestionStatus({ state, active }: { state: SuggestionState; active: b
     }
     case "no-suggestion":
       return (
-        <Alert tone="info" title="AI からの提案はありませんでした" announce={false}>
+        <Alert tone="info" title="AI からの提案はありませんでした" announce={false} level={4}>
           <p>
             選んだノートに合うプリセットを、AI
             が選べませんでした。選ぶノートを変えるか、プリセットを手で選んでください。
@@ -176,7 +195,7 @@ function SuggestionStatus({ state, active }: { state: SuggestionState; active: b
 function FailureAlert({ failure, model }: { failure: SuggestionFailure; model: string }) {
   const { title, body } = failureMessage(failure, model);
   return (
-    <Alert tone="error" title={title} announce={false}>
+    <Alert tone="error" title={title} announce={false} level={4}>
       <p>{body}</p>
     </Alert>
   );

@@ -201,6 +201,26 @@ describe("useAiSuggestionStore", () => {
     });
   });
 
+  it("選ぶノートを変えたら、前の選択への「失敗」「提案が無い」の表示を消す", async () => {
+    useSelectionStore.getState().select(0, [0, 1], "replace");
+    await store.getState().request(request(ollama({ presetId: "unknown", strength: 50 })));
+    expect(store.getState().state.kind).toBe("failed");
+    useSelectionStore.getState().select(0, [2], "replace");
+    expect(store.getState().state).toEqual({ kind: "idle" });
+
+    await store.getState().request(request(ollama({ presetId: "natural", strength: 0 }), [2]));
+    expect(store.getState().state.kind).toBe("no-suggestion");
+    useSelectionStore.getState().select(0, [0], "replace");
+    expect(store.getState().state).toEqual({ kind: "idle" });
+  });
+
+  it("選ぶノートを変えても、受けた提案は残す（もう AI の提案のままではないと示すため）", async () => {
+    useSelectionStore.getState().select(0, [0, 1], "replace");
+    await store.getState().request(request(ollama({ presetId: "natural", strength: 70 })));
+    useSelectionStore.getState().select(0, [2], "replace");
+    expect(store.getState().state.kind).toBe("suggested");
+  });
+
   it("候補を採用・却下したら（候補の表示が終わったら）、受けた提案の表示を消す", async () => {
     await store.getState().request(request(ollama({ presetId: "natural", strength: 70 })));
     expect(store.getState().state.kind).toBe("suggested");

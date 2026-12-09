@@ -187,12 +187,24 @@ test.describe("うまくいかないときは理由を示し、設定も候補�
       await mockOllama(page, chat);
       await ready(page);
       await askButton(page).click();
-      await expect(panel(page).getByRole("heading", { name: message })).toBeVisible();
+      // 「調声プリセット」（h3）の中の表示なので、見出しはその 1 つ下にする
+      await expect(panel(page).getByRole("heading", { name: message, level: 4 })).toBeVisible();
       await expect(panel(page).getByRole("radio", { name: "自然" })).toBeChecked();
       await expect(strength(page)).toHaveValue("70");
       await expect(panel(page).getByRole("button", { name: "候補を表示" })).toBeVisible();
     });
   }
+
+  test("選ぶノートを変えたら、前の選択への失敗の表示を消す", async ({ page }) => {
+    await mockOllama(page, (route) => route.abort("connectionrefused"));
+    await ready(page);
+    await askButton(page).click();
+    const heading = panel(page).getByRole("heading", { name: /Ollama につながりませんでした/ });
+    await expect(heading).toBeVisible();
+    await page.getByRole("application").focus();
+    await page.keyboard.press("Escape");
+    await expect(heading).toBeHidden();
+  });
 });
 
 test("AI が「当てはまるものが無い」と答えたら、エラーではなく提案が無いことを示す", async ({

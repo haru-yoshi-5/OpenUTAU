@@ -147,7 +147,13 @@ const cancelIfRequesting = () => {
 };
 
 useSelectionStore.subscribe((next, prev) => {
-  if (next.partIndex !== prev.partIndex || !sameNotes(next.notes, prev.notes)) cancelIfRequesting();
+  if (next.partIndex === prev.partIndex && sameNotes(next.notes, prev.notes)) return;
+  const { state, reset } = useAiSuggestionStore.getState();
+  // 待っている依頼は中断する。前に選んでいたノートへの「失敗」「提案が無い」も、新しい選択への
+  // 答えに見えないよう消す（受けた提案は残し、「設定を変えています」と示す）
+  if (state.kind === "requesting" || state.kind === "failed" || state.kind === "no-suggestion") {
+    reset();
+  }
 });
 
 usePresetStore.subscribe((next, prev) => {
