@@ -152,6 +152,11 @@ useSelectionStore.subscribe((next, prev) => {
 
 usePresetStore.subscribe((next, prev) => {
   if (next.presetId !== prev.presetId || next.strength !== prev.strength) cancelIfRequesting();
+  // 候補を採用・却下したら、提案の役目は終わり（理由の表示を残さない。採用した名前は Undo の履歴に残る）
+  if (prev.previewing && !next.previewing) {
+    const { state, reset } = useAiSuggestionStore.getState();
+    if (state.kind === "suggested") reset();
+  }
 });
 
 // ファイルを読み込み直した・閉じた・パートを切り替えたら、依頼も結果の表示も持ち越さない

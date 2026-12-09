@@ -1,5 +1,5 @@
 import { Check, Eye, X } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "../../components/ui/button";
 import {
@@ -19,13 +19,21 @@ interface PresetPanelProps {
   onAccept: () => void;
   /** 強さの変更を候補へ反映している途中か（その間は、古い強さの候補を採用させない） */
   updating: boolean;
+  /** 見出しのすぐ下に置く、AI に提案してもらう操作（無ければ出さない） */
+  ai?: ReactNode;
 }
 
 /**
  * 調声プリセットを選び、強さを決め、候補を見比べてから採用・却下するパネル。
  * 候補を表示している間は、選択・プリセット・強さを変えると候補も作り直す。
  */
-export function PresetPanel({ selectedCount, changeCount, onAccept, updating }: PresetPanelProps) {
+export function PresetPanel({
+  selectedCount,
+  changeCount,
+  onAccept,
+  updating,
+  ai,
+}: PresetPanelProps) {
   const titleId = useId();
   const groupName = useId();
   const strengthId = useId();
@@ -95,6 +103,7 @@ export function PresetPanel({ selectedCount, changeCount, onAccept, updating }: 
       <h3 id={titleId} className="text-sm font-semibold">
         調声プリセット
       </h3>
+      {ai}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-4">
         <fieldset className="flex flex-col gap-1.5">

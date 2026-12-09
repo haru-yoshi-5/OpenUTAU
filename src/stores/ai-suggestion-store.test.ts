@@ -201,6 +201,20 @@ describe("useAiSuggestionStore", () => {
     });
   });
 
+  it("候補を採用・却下したら（候補の表示が終わったら）、受けた提案の表示を消す", async () => {
+    await store.getState().request(request(ollama({ presetId: "natural", strength: 70 })));
+    expect(store.getState().state.kind).toBe("suggested");
+    usePresetStore.getState().stopPreview();
+    expect(store.getState().state).toEqual({ kind: "idle" });
+  });
+
+  it("候補を表示している間に届いた提案は、そのまま残す", async () => {
+    usePresetStore.getState().startPreview();
+    await store.getState().request(request(ollama({ presetId: "scoop", strength: 40 })));
+    expect(store.getState().state.kind).toBe("suggested");
+    expect(usePresetStore.getState()).toMatchObject({ presetId: "scoop", previewing: true });
+  });
+
   it("パートを切り替えたら、受けた提案の表示を消す", async () => {
     const demo = new Uint8Array(readFileSync(join(process.cwd(), "public/samples/demo.ustx")));
     await useProjectStore.getState().loadBytes("demo.ustx", async () => demo);
