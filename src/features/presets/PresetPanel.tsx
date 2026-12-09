@@ -8,7 +8,7 @@ import {
   PRESETS,
   TECHNIQUE_PRESETS,
 } from "../../lib/tuning/presets";
-import { usePresetStore } from "../../stores/preset-store";
+import { STRENGTH_STEP, usePresetStore } from "../../stores/preset-store";
 
 interface PresetPanelProps {
   /** 表示中のパートで選んでいるノートの数 */
@@ -121,7 +121,7 @@ export function PresetPanel({ selectedCount, changeCount, onAccept, updating }: 
           type="range"
           min={0}
           max={100}
-          step={5}
+          step={STRENGTH_STEP}
           value={strength}
           onChange={(e) => setStrength(Number(e.target.value))}
           aria-valuetext={`${strength}%`}
