@@ -1,11 +1,11 @@
 import { CheckCircle2, Loader2, PlugZap } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { DEFAULT_OLLAMA_ENDPOINT, type OllamaModel, parseEndpoint } from "../../lib/ai/ollama";
+import { type ConnectionState, useAiConnectionStore } from "../../stores/ai-connection-store";
 import { useAiSettingsStore } from "../../stores/ai-settings-store";
-import { type ConnectionState, useOllamaConnection } from "./use-ollama-connection";
 
 /** モデルを入れるコマンドの例（案内に使う） */
 const PULL_EXAMPLE = "ollama pull qwen2.5:3b";
@@ -34,7 +34,11 @@ export function OllamaSettings() {
   const { setEndpoint, setModel } = useAiSettingsStore.getState();
   const [draft, setDraft] = useState(endpoint);
   const [inputError, setInputError] = useState<string | null>(null);
-  const { state, check, reset } = useOllamaConnection();
+  // 接続の状態は、提案のボタンと共有するストアに置く。通信は「接続を確認」を押したときだけ
+  const state = useAiConnectionStore((s) => s.state);
+  const { check, reset } = useAiConnectionStore.getState();
+  // 画面を離れたら、確認をやめて未確認に戻す
+  useEffect(() => reset, [reset]);
 
   /**
    * 接続先を書き換えたら、前の接続先での結果と、入力の誤りの表示を消す
