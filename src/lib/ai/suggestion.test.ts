@@ -136,6 +136,8 @@ describe("validateSuggestion：理由", () => {
     const { reason: _, ...noReason } = answer();
     expect(suggestionOf(noReason)?.reason).toBeNull();
     expect(suggestionOf(answer({ reason: "" }))?.reason).toBeNull();
+    // 形の指定では必須の文字列だが、null が返っても提案全体は捨てない
+    expect(suggestionOf(answer({ reason: null }))?.reason).toBeNull();
     expect(suggestionOf(answer({ reason: " \n\t " }))?.reason).toBeNull();
   });
 

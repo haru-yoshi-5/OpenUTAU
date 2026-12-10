@@ -275,7 +275,12 @@ export async function requestSuggestion(
       },
       "suggestion",
     );
-    if (connection.status !== "connected") return guard.stopped() ?? connection;
+    if (connection.status !== "connected") {
+      // 全体の待ち時間の前に一覧の取得だけが時間切れになったのは、Ollama が応答していないとき。
+      // モデルの読み込み待ちではないので、「時間切れ」ではなく「つながらない」として起動を確かめてもらう
+      if (connection.status === "timeout") return guard.stopped() ?? { status: "unreachable" };
+      return guard.stopped() ?? connection;
+    }
     if (connection.remoteModels.includes(model)) return { status: "cloud-model" };
     if (!connection.models.some((m) => m.name === model)) return { status: "model-not-found" };
 
