@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { chatAnswer, fakeFetch, hang, json, urlOf } from "./fake-fetch";
 import type { NoteFeatures } from "./note-features";
 import {
   checkConnection,
   DEFAULT_OLLAMA_ENDPOINT,
+  DEFAULT_TIMEOUT_MS,
   parseEndpoint,
   requestSuggestion,
 } from "./ollama";
@@ -384,6 +385,19 @@ describe("requestSuggestion", () => {
       status: "timeout",
     });
     expect(chatCalls(fetch)).toEqual([]);
+  });
+
+  it("モデルの一覧の取得だけが時間切れなら、Ollama が応答していないとして「つながらない」を返す", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = fakeFetch((_, init) => hang(init));
+      const result = requestSuggestion(ENDPOINT, MODEL, FEATURES, { fetch });
+      await vi.advanceTimersByTimeAsync(DEFAULT_TIMEOUT_MS);
+      expect(await result).toEqual({ status: "unreachable" });
+      expect(chatCalls(fetch)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("呼び出し元が中断したら、時間切れとは区別して返す", async () => {

@@ -8,7 +8,7 @@ import { PRESET_IDS, REASON_MAX_CHARS } from "./prompt";
  * - 壊れた JSON・必須の項目（presetId・strength）が無い・型が違うものは受け付けない
  * - 存在しないプリセットは受け付けない
  * - 強さは整数に丸めて 0〜100 に収める。0 になったら「提案できなかった」とみなす（採用しても何も変わらないため）
- * - 理由は空白を整えて長さを詰める。空でも提案は受け付ける（提案の中心はプリセットと強さ）
+ * - 理由は空白を整えて長さを詰める。無い・空・null でも提案は受け付ける（提案の中心はプリセットと強さ）
  * - 余計な項目は捨てる
  */
 
@@ -49,7 +49,8 @@ const strengthInput = z
 const answerSchema = z.object({
   presetId: z.string(),
   strength: strengthInput,
-  reason: z.string().optional(),
+  /** 形の指定に反して null が返っても、理由なしとして受け付ける */
+  reason: z.string().nullish(),
 });
 
 const isPresetId = (id: string): id is PresetId => (PRESET_IDS as readonly string[]).includes(id);
@@ -84,7 +85,7 @@ export function validateSuggestion(value: unknown): SuggestionResult {
     suggestion: {
       presetId,
       strength: rounded,
-      reason: reason === undefined ? null : normalizeReason(reason),
+      reason: reason ? normalizeReason(reason) : null,
     },
   };
 }
