@@ -4,6 +4,8 @@ import { clamp } from "../lib/math";
 
 /** 強さの初期値（%）。効果を確かめやすいよう、少し控えめにする */
 export const DEFAULT_STRENGTH = 70;
+/** 強さのスライダーの刻み（%）。AI の提案もこの倍数に丸めてから反映する */
+export const STRENGTH_STEP = 5;
 
 interface PresetState {
   presetId: PresetId;

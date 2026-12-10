@@ -25,6 +25,9 @@ import { type RoundTripStatus, useProjectStore } from "../../stores/project-stor
 import { selectedNotesIn, useSelectionStore } from "../../stores/selection-store";
 import { useViewStore } from "../../stores/view-store";
 import { buildPresetChanges, candidateTickRanges, withCandidate } from "../presets/candidate";
+import { activeSuggestion, useAiSuggestionStore } from "../../stores/ai-suggestion-store";
+import { AiSuggestion } from "../ai/AiSuggestion";
+import { OllamaSettings } from "../ai/OllamaSettings";
 import { PresetPanel } from "../presets/PresetPanel";
 import { DiscardDialog } from "./DiscardDialog";
 import { EditToolbar } from "./EditToolbar";
@@ -200,9 +203,19 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
     setEditError(null);
     try {
       const { label } = PRESETS[preset.id];
+      // AI の提案のまま採用したときは、Undo の履歴で AI の提案だと分かる名前にする
+      const fromAi =
+        activeSuggestion(
+          useAiSuggestionStore.getState().state,
+          { presetId: preset.id, strength },
+          { partIndex, notes: selected },
+        ) !== null;
       useEditStore
         .getState()
-        .apply(`プリセット「${label}」（強さ ${strength}%）`, candidateChanges);
+        .apply(
+          `${fromAi ? "AI の提案" : "プリセット"}「${label}」（強さ ${strength}%）`,
+          candidateChanges,
+        );
       usePresetStore.getState().stopPreview();
     } catch (e) {
       setEditError(userMessage(e, "編集中に予期しないエラーが発生しました。"));
@@ -315,6 +328,14 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
                 changeCount={candidateChanges.length}
                 onAccept={acceptCandidate}
                 updating={candidateUpdating}
+                ai={
+                  <AiSuggestion
+                    part={part}
+                    partIndex={partIndex}
+                    selected={selected}
+                    timeAxis={timeAxis}
+                  />
+                }
               />
             )}
             {editError && (
@@ -351,6 +372,13 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
             )}
           </>
         )}
+      </Card>
+
+      <Card
+        title="ローカル AI（Ollama）"
+        description="この PC で動く AI に、選んだノートに合う調声プリセットを提案させます。ここで接続を確かめ、使うモデルを選ぶと、「調声プリセット」の「AI に提案してもらう」から頼めます。"
+      >
+        <OllamaSettings />
       </Card>
     </div>
   );
