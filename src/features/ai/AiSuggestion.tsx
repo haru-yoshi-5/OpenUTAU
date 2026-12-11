@@ -144,7 +144,7 @@ function SuggestionStatus({ state, active }: { state: SuggestionState; active: b
     case "suggested": {
       const { presetId, strength, reason } = state.suggestion;
       const name = `「${PRESETS[presetId].label}」（強さ ${strength}%）`;
-      // 手で設定を変えたら、もう AI の提案ではないため理由は出さない
+      // 手で設定を変えたら、もう AI の提案ではないため理由と注意は出さない
       return active ? (
         <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
           <p className="font-medium">AI の提案：{name}</p>
