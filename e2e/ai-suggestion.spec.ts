@@ -49,6 +49,8 @@ const cancelButton = (page: Page) => panel(page).getByRole("button", { name: "�
 const strength = (page: Page) => panel(page).getByRole("slider", { name: "強さ" });
 const undoButton = (page: Page) => page.getByRole("button", { name: "元に戻す", exact: true });
 const editStatus = (page: Page) => page.getByText(/^(編集はありません|\d+ 個のノートを編集中)$/);
+/** 提案の表示に添える注意（小さいモデルでは外れることがある） */
+const CAVEAT = "AI の提案は外れることがあります";
 
 async function selectAll(page: Page) {
   await page.getByRole("application").focus();
@@ -102,6 +104,7 @@ test("提案を受けると候補を表示し、採用すると AI の提案と�
   // 強さ（73）はスライダーの刻みに丸めて反映する
   await expect(panel(page)).toContainText("AI の提案：「オーバーシュート」（強さ 75%）");
   await expect(panel(page)).toContainText(`理由：${ANSWER.reason}`);
+  await expect(panel(page)).toContainText(CAVEAT);
   await expect(panel(page).getByRole("radio", { name: "オーバーシュート" })).toBeChecked();
   await expect(strength(page)).toHaveValue("75");
   await expect(panel(page)).toContainText("候補：12 個のノートが変わります");
@@ -137,6 +140,7 @@ test("手で設定を変えてから採用すると、AI の提案としては�
     "AI の提案（「オーバーシュート」（強さ 75%））から、設定を変えています",
   );
   await expect(panel(page)).not.toContainText("理由：");
+  await expect(panel(page)).not.toContainText(CAVEAT);
 
   await panel(page).getByRole("button", { name: "採用" }).click();
   await expect(undoButton(page)).toHaveAttribute(
