@@ -144,11 +144,17 @@ function SuggestionStatus({ state, active }: { state: SuggestionState; active: b
     case "suggested": {
       const { presetId, strength, reason } = state.suggestion;
       const name = `「${PRESETS[presetId].label}」（強さ ${strength}%）`;
-      // 手で設定を変えたら、もう AI の提案ではないため理由は出さない
+      // 手で設定を変えたら、もう AI の提案ではないため理由と注意は出さない
       return active ? (
         <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
           <p className="font-medium">AI の提案：{name}</p>
           {reason && <p className="text-muted-foreground">理由：{reason}</p>}
+          {/* 小さいモデルでは、選ぶプリセットが偏ったり理由が合わなかったりする（#31 の測定）。
+              理由の文はもっともらしく見えるため、提案を見るこの場所で注意する */}
+          <p className="mt-1 text-xs text-muted-foreground">
+            AI
+            の提案は外れることがあります（小さいモデルでは特に）。候補を見比べてから決めてください。
+          </p>
           {/* 採用・却下の案内は、プリセットのパネルの状態表示（変わるノートの数）に任せる */}
         </div>
       ) : (
