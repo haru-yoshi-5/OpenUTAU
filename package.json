@@ -10,7 +10,8 @@
     "preview": "vp preview",
     "check": "vp check",
     "test": "vp test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "measure": "vp test run src/lib/ustx/large-ustx.measure.test.ts --mode measure --execArgv=--expose-gc --silent=false"
   },
   "dependencies": {
     "konva": "^10.9.1",
