@@ -1,7 +1,7 @@
 /**
  * 計測・テスト用に、大きな USTX の文字列を作る。
  * 「openutau」は OpenUtau が保存するのと同じ書き方（1 ノート約 370 バイト）、
- * 「minimal」は 1 ノートを 1 行で書く最小の形（1 ノート約 50 バイト）。
+ * 「minimal」は 1 ノートを 1 行で書き、歌詞も省く最小の形（1 ノート約 47 バイト）。
  * ファイルサイズの上限より先にノート数の上限に届くかを確かめるため、両方を用意する。
  */
 
@@ -73,9 +73,8 @@ export function generateUstx({ parts, style = "openutau", tempos = 1 }: Generate
       const position = i * spacing;
       const lyric = LYRICS[i % LYRICS.length];
       if (style === "minimal") {
-        lines.push(
-          `  - {position: ${position}, duration: ${spacing}, tone: ${toneAt(i)}, lyric: ${lyric}}`,
-        );
+        // 歌詞も省く（読み込み時に既定の「a」になる）。10 万 1 ノートでもファイルサイズの上限に収めるため
+        lines.push(`  - {position: ${position}, duration: ${spacing}, tone: ${toneAt(i)}}`);
         continue;
       }
       lines.push(

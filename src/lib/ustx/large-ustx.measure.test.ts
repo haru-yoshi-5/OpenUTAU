@@ -1,5 +1,6 @@
 /**
- * 大きな USTX の読み込み・往復検証・書き出し・ピッチ計算の時間とメモリを測る（#42）。
+ * 大きな USTX の読み込み・書き出し・ピッチ計算の時間とメモリを測る（#42）。
+ * 元データとの一致の検証は、アプリと同じく編集ありの書き出し（exportEdited）の中で行う。
  * 重いため普段の `npm test` では動かさず、`npm run measure` のときだけ動かす。
  * 実際に使う人と同じく、各処理を 1 回だけ（繰り返さずに）測る。
  */
@@ -7,7 +8,6 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 import { parseAllDocuments } from "yaml";
 import { exportEdited, noteKey } from "./edits";
 import { UstxError } from "./errors";
-import { serializeVerified } from "./export";
 import { decodeUtf8, LIMITS, loadUstx, parseSafeDocument, YAML_OPTIONS } from "./load";
 import { renderPartPitch } from "./pitch";
 import { generateUstx, type GenerateOptions } from "./testing/generate";
@@ -29,16 +29,16 @@ const CASES: Case[] = [
     breakdown: true,
   },
   {
-    name: "5 万ノート（10 パート・20MB 近く）",
-    options: { parts: Array.from({ length: 10 }, () => ({ notes: 5_000 })) },
+    name: "1.4 万ノート（7 パート・上限の 5MB 近く）",
+    options: { parts: Array.from({ length: 7 }, () => ({ notes: 2_000 })) },
   },
   {
-    name: "1 パートに 2 万ノート（16 分音符）",
-    options: { parts: [{ notes: 20_000, spacing: 120 }] },
+    name: "1 パートに 1.4 万ノート（16 分音符）",
+    options: { parts: [{ notes: 14_000, spacing: 120 }] },
   },
   {
-    name: "PITD カーブ 48 万点（5 千ノート）",
-    options: { parts: [{ notes: 5_000, curvePoints: 480_000 }] },
+    name: "PITD カーブ 16 万点（2 千ノート）",
+    options: { parts: [{ notes: 2_000, curvePoints: 160_000 }] },
     breakdown: true,
   },
   {
@@ -63,7 +63,6 @@ interface Row {
   notes: number;
   mb: number;
   loadMs?: number;
-  roundTripMs?: number;
   exportMs?: number;
   pitchMs?: number;
   /** 読み込んだ結果を持っている間のヒープの増加（MB） */
@@ -121,9 +120,6 @@ describe.runIf(import.meta.env.MODE === "measure")("大きな USTX の計測", (
       const [loadMs, loaded] = timed(() => loadUstx("large.ustx", bytes));
       row.loadMs = loadMs;
       row.retainedMb = round((heapUsed() - base) / MB);
-
-      const [roundTripMs] = timed(() => serializeVerified(loaded));
-      row.roundTripMs = roundTripMs;
 
       // 先頭のノートのビブラートだけを変えて書き出す（書き出しの手間は文書全体に比例する）
       const first = loaded.project.voiceParts[0].notes[0];
@@ -184,8 +180,8 @@ describe.runIf(import.meta.env.MODE === "measure")("大きな USTX の計測", (
   afterAll(() => {
     const cell = (v: number | undefined) => (v === undefined ? "-" : String(v));
     const table = [
-      "| ケース | ノート | サイズ(MB) | 読み込み(ms) | 往復検証(ms) | 編集ありの書き出し(ms) | ピッチ計算(ms) | 保持メモリ(MB) | 最大メモリ(MB) | 備考 |",
-      "|---|--:|--:|--:|--:|--:|--:|--:|--:|---|",
+      "| ケース | ノート | サイズ(MB) | 読み込み(ms) | 編集ありの書き出し(ms) | ピッチ計算(ms) | 保持メモリ(MB) | 最大メモリ(MB) | 備考 |",
+      "|---|--:|--:|--:|--:|--:|--:|--:|---|",
       ...rows
         .map((r) =>
           [
@@ -193,7 +189,6 @@ describe.runIf(import.meta.env.MODE === "measure")("大きな USTX の計測", (
             r.notes.toLocaleString("ja-JP"),
             r.mb,
             cell(r.loadMs),
-            cell(r.roundTripMs),
             cell(r.exportMs),
             cell(r.pitchMs),
             cell(r.retainedMb),

@@ -30,8 +30,12 @@ import {
 } from "./version";
 
 export const LIMITS = {
-  /** 一般的な USTX は数 MB 以内。巨大ファイルによるブラウザの停止を防ぐ */
-  maxFileBytes: 20 * 1024 * 1024,
+  /**
+   * 一般的な USTX は数 MB 以内（OpenUtau の書き方で 1 ノート約 370 バイト、5MB で約 1.4 万ノート）。
+   * 実測（#42）では、読み込み中の最大メモリが 5.7MB で約 1.2GB、12MB で約 2.7GB、16.6MB で約 3.4GB だった。
+   * メモリの少ない PC でもタブが落ちないよう、最大メモリが約 1GB に収まる 5MB を上限にする
+   */
+  maxFileBytes: 5 * 1024 * 1024,
   maxVoiceParts: 1000,
   maxNotes: 100_000,
   maxCurvePoints: 2_000_000,

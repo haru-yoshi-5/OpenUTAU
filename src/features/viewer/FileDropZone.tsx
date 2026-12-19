@@ -1,6 +1,7 @@
 import { FileMusic, Loader2, Upload } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
+import { LIMITS } from "../../lib/ustx/load";
 
 interface FileDropZoneProps {
   loading: boolean;
@@ -42,7 +43,8 @@ export function FileDropZone({ loading, onFile, onLoadSample }: FileDropZoneProp
             {loading ? "解析しています…" : "USTX ファイルを読み込む"}
           </h2>
           <p className="text-sm text-muted-foreground">
-            ここにドラッグ＆ドロップするか、ファイルを選択してください（.ustx・20MB まで）
+            ここにドラッグ＆ドロップするか、ファイルを選択してください（.ustx・
+            {LIMITS.maxFileBytes / 1024 / 1024}MB まで）
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
