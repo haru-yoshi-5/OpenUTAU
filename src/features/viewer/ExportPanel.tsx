@@ -6,15 +6,13 @@ import { type EditMap, editedFileName } from "../../lib/ustx/edits";
 import { exportUnchanged } from "../../lib/ustx/export";
 import type { LoadedUstx } from "../../lib/ustx/load";
 import { useEditStore } from "../../stores/edit-store";
-import type { RoundTripStatus } from "../../stores/project-store";
 import { downloadEdited, exportErrorMessage } from "./export-actions";
 
 interface ExportPanelProps {
   loaded: LoadedUstx;
-  roundTrip: RoundTripStatus;
 }
 
-export function ExportPanel({ loaded, roundTrip }: ExportPanelProps) {
+export function ExportPanel({ loaded }: ExportPanelProps) {
   const edits = useEditStore((s) => s.edits);
   // エラーは、そのとき書き出そうとした編集の状態と組で持つ。編集や Undo で状態が変わったら表示しない
   const [failure, setFailure] = useState<{ message: string; edits: EditMap } | null>(null);
@@ -34,28 +32,24 @@ export function ExportPanel({ loaded, roundTrip }: ExportPanelProps) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="flex items-start gap-2 text-sm">
-        {roundTrip.ok ? (
+        {loaded.exportable ? (
           <>
             <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
             <span>
-              互換性チェック：再シリアライズ後も元データと一致しました（未対応フィールドも保持）。
+              互換性チェック：編集版の書き出し時に、元データと一致するかを検証します（未対応フィールドも保持）。
             </span>
           </>
         ) : (
           <>
             <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <span>互換性チェック：{roundTrip.message}</span>
+            <span>互換性チェック：この形式は書き出し対象外です。</span>
           </>
         )}
       </p>
       <div className="flex flex-col items-start gap-1 sm:items-end">
         <div className="flex flex-wrap gap-2 sm:justify-end">
           {hasEdits && (
-            <Button
-              onClick={() => download("edited")}
-              // 再シリアライズで元データと一致しないファイルは、編集後の書き出しを止める
-              disabled={!loaded.exportable || !roundTrip.ok}
-            >
+            <Button onClick={() => download("edited")} disabled={!loaded.exportable}>
               <Download aria-hidden />
               編集を反映して書き出す
             </Button>

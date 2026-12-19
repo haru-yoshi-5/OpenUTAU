@@ -66,16 +66,9 @@ export function verifyRoundTrip(
   }
 }
 
-/** 文書を再シリアライズし、期待するデータと一致する場合だけ返す。一致しなければ出力を止める */
-export function serializeVerified(
-  loaded: LoadedUstx,
-  expectedData: unknown = loaded.doc.toJS({ maxAliasCount: 0 }),
-): Uint8Array {
-  const bytes = serializeDocument(loaded);
-  const result = verifyRoundTrip(
-    { data: expectedData, versionRaw: loaded.project.version.raw },
-    bytes,
-  );
+/** 書き出し結果を往復検証し、一致しなければ互換性保護のため出力を止める */
+export function assertRoundTrip(expected: RoundTripExpectation, outputBytes: Uint8Array): void {
+  const result = verifyRoundTrip(expected, outputBytes);
   if (!result.ok) {
     throw new UstxError(
       "export-blocked",
@@ -83,10 +76,19 @@ export function serializeVerified(
       result.diffPath,
     );
   }
+}
+
+/** 文書を再シリアライズし、期待するデータと一致する場合だけ返す。一致しなければ出力を止める */
+export function serializeVerified(
+  loaded: LoadedUstx,
+  expectedData: unknown = loaded.doc.toJS({ maxAliasCount: 0 }),
+): Uint8Array {
+  const bytes = serializeDocument(loaded);
+  assertRoundTrip({ data: expectedData, versionRaw: loaded.project.version.raw }, bytes);
   return bytes;
 }
 
-function assertExportable(loaded: LoadedUstx) {
+export function assertExportable(loaded: LoadedUstx): void {
   if (!loaded.exportable) {
     throw new UstxError(
       "export-blocked",

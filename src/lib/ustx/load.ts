@@ -2,13 +2,13 @@ import {
   type Document,
   type DocumentOptions,
   isAlias,
-  isCollection,
   isMap,
+  isPair,
   isScalar,
+  isSeq,
   type ParseOptions,
   parseAllDocuments,
   type SchemaOptions,
-  visit,
 } from "yaml";
 import type { z } from "zod";
 import { UstxError } from "./errors";
@@ -215,22 +215,79 @@ export function parseSafeDocument(text: string): Document.Parsed {
       doc.errors[0].message,
     );
   }
-  visit(doc, (_key, node) => {
-    if (isAlias(node) || ((isCollection(node) || isScalar(node)) && node.anchor)) {
+  assertSafeAst(doc.contents);
+  return doc;
+}
+
+/**
+ * AST 全体を走査し、エイリアス・アンカー・許可されていないタグを拒否する。
+ * yaml の汎用 visit より高速に動き、明示的なスタックで深いネストでも溢れないようにする
+ */
+function assertSafeAst(root: unknown): void {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object") continue;
+    if (isAlias(node)) {
       throw new UstxError(
         "forbidden-alias",
         "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
       );
     }
-    if ((isCollection(node) || isScalar(node)) && node.tag && !ALLOWED_TAGS.has(node.tag)) {
-      throw new UstxError(
-        "forbidden-tag",
-        "許可されていない YAML タグが含まれています。",
-        node.tag,
-      );
+    if (isScalar(node)) {
+      if (node.anchor) {
+        throw new UstxError(
+          "forbidden-alias",
+          "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
+        );
+      }
+      if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
+        throw new UstxError(
+          "forbidden-tag",
+          "許可されていない YAML タグが含まれています。",
+          node.tag,
+        );
+      }
+      continue;
     }
-  });
-  return doc;
+    if (isMap(node)) {
+      if (node.anchor) {
+        throw new UstxError(
+          "forbidden-alias",
+          "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
+        );
+      }
+      if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
+        throw new UstxError(
+          "forbidden-tag",
+          "許可されていない YAML タグが含まれています。",
+          node.tag,
+        );
+      }
+      for (const pair of node.items) {
+        if (isPair(pair)) {
+          stack.push(pair.key, pair.value);
+        }
+      }
+      continue;
+    }
+    if (isSeq(node)) {
+      if (node.anchor) {
+        throw new UstxError(
+          "forbidden-alias",
+          "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
+        );
+      }
+      if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
+        throw new UstxError(
+          "forbidden-tag",
+          "許可されていない YAML タグが含まれています。",
+          node.tag,
+        );
+      }
+      for (const item of node.items) stack.push(item);
+    }
+  }
 }
 
 export function readVersion(doc: Document.Parsed, text: string): UstxVersion {
