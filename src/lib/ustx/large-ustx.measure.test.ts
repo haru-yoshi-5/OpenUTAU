@@ -8,7 +8,14 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 import { parseAllDocuments } from "yaml";
 import { exportEdited, noteKey } from "./edits";
 import { UstxError } from "./errors";
-import { decodeUtf8, LIMITS, loadUstx, parseSafeDocument, YAML_OPTIONS } from "./load";
+import {
+  countSeparators,
+  decodeUtf8,
+  LIMITS,
+  loadUstx,
+  parseSafeDocument,
+  YAML_OPTIONS,
+} from "./load";
 import { renderPartPitch } from "./pitch";
 import { generateUstx, type GenerateOptions } from "./testing/generate";
 import { TimeAxis } from "./time-axis";
@@ -42,6 +49,14 @@ const CASES: Case[] = [
     breakdown: true,
   },
   {
+    // `[0,0,…]` と詰めて書くと、同じサイズで YAML の値が最も多くなる。
+    // 区切りの文字の上限のすぐ下で、読み込めるファイルのメモリの最悪ケースを確かめる（1 点で区切り 2 つ）
+    name: "詰めた書き方のカーブ（区切りの上限近く）",
+    options: {
+      parts: [{ notes: 10, curvePoints: LIMITS.maxSeparators / 2 - 5_000, curveFormat: "dense" }],
+    },
+  },
+  {
     // 4 分音符で 8 千ノートなら 384 万 tick で、位置の上限（400 万 tick）に収まる
     name: "テンポ 1 万個（8 千ノート）",
     options: { parts: [{ notes: 8_000 }], tempos: LIMITS.maxTempos },
@@ -52,16 +67,25 @@ const CASES: Case[] = [
   },
 ];
 
-/** ノート数の上限を 1 つ超えるファイル。拒否されるまでの時間を測る（name はテストの名前と同じにする） */
-const OVER_LIMIT: Case = {
-  name: "最小形式 10 万 1 ノート（上限超え）",
-  options: { parts: [{ notes: LIMITS.maxNotes + 1, spacing: 30 }], style: "minimal" },
-};
+/** 上限を超えるファイル。拒否されるまでの時間を測る */
+const OVER_LIMITS: Case[] = [
+  {
+    name: "最小形式 10 万 1 ノート（ノート数の上限超え）",
+    options: { parts: [{ notes: LIMITS.maxNotes + 1, spacing: 30 }], style: "minimal" },
+  },
+  {
+    // 上限が無ければ、5MB 未満でも解析中の最大メモリが約 3.3GB に達したケース
+    name: "詰めた書き方のカーブ 120 万点（区切りの上限超え）",
+    options: { parts: [{ notes: 100, curvePoints: 1_200_000, curveFormat: "dense" }] },
+  },
+];
 
 interface Row {
   name: string;
   notes: number;
   mb: number;
+  /** 区切りの文字の数（千） */
+  separatorsK: number;
   loadMs?: number;
   exportMs?: number;
   pitchMs?: number;
@@ -106,7 +130,13 @@ function prepare(c: Case): { bytes: Uint8Array; row: Row } {
   const bytes = new TextEncoder().encode(generateUstx(c.options));
   expect(bytes.byteLength).toBeLessThanOrEqual(LIMITS.maxFileBytes);
   const notes = c.options.parts.reduce((sum, p) => sum + p.notes, 0);
-  const row: Row = { name: c.name, notes, mb: round(bytes.byteLength / MB, 2), peakRssMb: 0 };
+  const row: Row = {
+    name: c.name,
+    notes,
+    mb: round(bytes.byteLength / MB, 2),
+    separatorsK: round(countSeparators(decodeUtf8(bytes).text) / 1000, 0),
+    peakRssMb: 0,
+  };
   rows.push(row);
   return { bytes, row };
 }
@@ -161,33 +191,38 @@ describe.runIf(import.meta.env.MODE === "measure")("大きな USTX の計測", (
     600_000,
   );
 
-  it("最小形式 10 万 1 ノート（上限超え）", () => {
-    const { bytes, row } = prepare(OVER_LIMIT);
-    let error: unknown;
-    const [loadMs] = timed(() => {
-      try {
-        loadUstx("large.ustx", bytes);
-      } catch (e) {
-        error = e;
-      }
-    });
-    expect(error).toBeInstanceOf(UstxError);
-    row.loadMs = loadMs;
-    row.note = `拒否：${(error as UstxError).code}`;
-    row.peakRssMb = peakRssMb();
-  }, 600_000);
+  it.each(OVER_LIMITS)(
+    "$name",
+    (c) => {
+      const { bytes, row } = prepare(c);
+      let error: unknown;
+      const [loadMs] = timed(() => {
+        try {
+          loadUstx("large.ustx", bytes);
+        } catch (e) {
+          error = e;
+        }
+      });
+      expect(error).toBeInstanceOf(UstxError);
+      row.loadMs = loadMs;
+      row.note = `拒否：${(error as UstxError).code}`;
+      row.peakRssMb = peakRssMb();
+    },
+    600_000,
+  );
 
   afterAll(() => {
     const cell = (v: number | undefined) => (v === undefined ? "-" : String(v));
     const table = [
-      "| ケース | ノート | サイズ(MB) | 読み込み(ms) | 編集ありの書き出し(ms) | ピッチ計算(ms) | 保持メモリ(MB) | 最大メモリ(MB) | 備考 |",
-      "|---|--:|--:|--:|--:|--:|--:|--:|---|",
+      "| ケース | ノート | サイズ(MB) | 区切り(千) | 読み込み(ms) | 編集ありの書き出し(ms) | ピッチ計算(ms) | 保持メモリ(MB) | 最大メモリ(MB) | 備考 |",
+      "|---|--:|--:|--:|--:|--:|--:|--:|--:|---|",
       ...rows
         .map((r) =>
           [
             r.name,
             r.notes.toLocaleString("ja-JP"),
             r.mb,
+            r.separatorsK,
             cell(r.loadMs),
             cell(r.exportMs),
             cell(r.pitchMs),

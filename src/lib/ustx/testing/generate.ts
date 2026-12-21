@@ -12,6 +12,11 @@ export interface GeneratedPart {
   spacing?: number;
   /** PITD カーブの点の数（0 ならカーブを持たない） */
   curvePoints?: number;
+  /**
+   * カーブの書き方。「block」は OpenUtau と同じく 1 点 1 行（1 点約 24 バイト）。
+   * 「dense」は `[0,0,…]` と詰めて書く（1 点 4 バイト）。同じサイズで YAML の値が最も多くなる、メモリの最悪ケース用
+   */
+  curveFormat?: "block" | "dense";
 }
 
 export interface GenerateOptions {
@@ -67,7 +72,7 @@ export function generateUstx({ parts, style = "openutau", tempos = 1 }: Generate
       "  comment: ''",
       `  track_no: ${partIndex}`,
       "  position: 0",
-      "  notes:",
+      part.notes === 0 ? "  notes: []" : "  notes:",
     );
     for (let i = 0; i < part.notes; i++) {
       const position = i * spacing;
@@ -97,6 +102,11 @@ export function generateUstx({ parts, style = "openutau", tempos = 1 }: Generate
     const curvePoints = part.curvePoints ?? 0;
     if (curvePoints === 0) {
       lines.push("  curves: []");
+      return;
+    }
+    if (part.curveFormat === "dense") {
+      const zeros = `[${Array(curvePoints).fill("0").join(",")}]`;
+      lines.push("  curves:", `  - xs: ${zeros}`, `    ys: ${zeros}`, "    abbr: pitd");
       return;
     }
     lines.push("  curves:", "  - xs:");

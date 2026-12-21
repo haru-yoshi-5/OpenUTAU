@@ -36,6 +36,16 @@ export const LIMITS = {
    * メモリの少ない PC でもタブが落ちないよう、最大メモリが約 1GB に収まる 5MB を上限にする
    */
   maxFileBytes: 5 * 1024 * 1024,
+  /**
+   * 解析の前に数える区切りの文字（数え方は countSeparators）の数の上限。
+   * YAML の値を増やすにはどれかが必要なため、値の数のおおよその上限になる。
+   * 件数の上限は解析のあとに確かめるため、`[0,0,0,…]` のように詰めて書くと、5MB 未満でも
+   * 値が約 240 万個になり、解析中の最大メモリが約 3.3GB に達した（#42）。
+   * 実測では区切り 100 万で最大メモリが約 1.5GB だったため、約 1GB に収まる 60 万とする。
+   * OpenUtau の書き方では 5MB 近くで約 41 万（カーブの多いファイルでも約 46 万の見込み）、
+   * 最小形式の 10 万ノートで 40 万なので、ふつうのファイルは止めない
+   */
+  maxSeparators: 600_000,
   maxVoiceParts: 1000,
   maxNotes: 100_000,
   maxCurvePoints: 2_000_000,
@@ -157,6 +167,7 @@ export function decodeUtf8(bytes: Uint8Array): {
 export function loadUstx(fileName: string, bytes: Uint8Array): LoadedUstx {
   validateFileMeta(fileName, bytes.byteLength);
   const { text, hasBom } = decodeUtf8(bytes);
+  assertSeparatorCount(text);
   const doc = parseSafeDocument(text);
   const warnings: string[] = [];
   let exportable = true;
@@ -197,6 +208,48 @@ export function loadUstx(fileName: string, bytes: Uint8Array): LoadedUstx {
     warnings,
     exportable,
   };
+}
+
+const code = (c: string) => c.charCodeAt(0);
+const ALWAYS = new Set("\n,[{".split("").map(code));
+const INDICATORS = new Set("-?".split("").map(code));
+const SPACE = code(" ");
+
+/**
+ * 区切りの文字を数える。改行・`,`・`[`・`{` は常に数える。
+ * `-`・`?` は、`- - 0` のように同じ行で「- 」「? 」の直後に続くときだけ数える
+ * （行頭の 1 つ目は改行で数えているため。`- -100` のような負の数も数えない）
+ */
+export function countSeparators(text: string, stopAfter = Infinity): number {
+  let count = 0;
+  for (let i = 0; i < text.length && count <= stopAfter; i++) {
+    const c = text.charCodeAt(i);
+    if (ALWAYS.has(c)) {
+      count++;
+    } else if (
+      INDICATORS.has(c) &&
+      text.charCodeAt(i - 1) === SPACE &&
+      INDICATORS.has(text.charCodeAt(i - 2)) &&
+      (i + 1 === text.length || text.charCodeAt(i + 1) <= SPACE)
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * 区切りの文字の数が上限を超えていれば、解析する前に拒否する。
+ * 解析は値の数に比例してメモリを使うため、件数の確認（解析後）より前に止める
+ */
+export function assertSeparatorCount(text: string): void {
+  if (countSeparators(text, LIMITS.maxSeparators) > LIMITS.maxSeparators) {
+    throw new UstxError(
+      "too-many-items",
+      "ファイルの中の値の数が多すぎるため読み込めませんでした。",
+      `区切りの文字が ${LIMITS.maxSeparators.toLocaleString("ja-JP")} 個を超えています。`,
+    );
+  }
 }
 
 /** YAML を解析し、USTX として不正・危険な構造を拒否する */
