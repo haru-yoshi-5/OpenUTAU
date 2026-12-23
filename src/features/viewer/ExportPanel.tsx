@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, ShieldAlert } from "lucide-react";
+import { Download, Info, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { downloadBytes } from "../../lib/download";
@@ -34,7 +34,8 @@ export function ExportPanel({ loaded }: ExportPanelProps) {
       <p className="flex items-start gap-2 text-sm">
         {loaded.exportable ? (
           <>
-            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            {/* まだ検証していないため、合格を表す緑のチェックではなく案内のアイコンにする */}
+            <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span>
               互換性チェック：編集版の書き出し時に、元データと一致するかを検証します（未対応フィールドも保持）。
             </span>

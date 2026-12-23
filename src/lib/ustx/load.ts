@@ -41,11 +41,13 @@ export const LIMITS = {
    * YAML の値を増やすにはどれかが必要なため、値の数のおおよその上限になる。
    * 件数の上限は解析のあとに確かめるため、`[0,0,0,…]` のように詰めて書くと、5MB 未満でも
    * 値が約 240 万個になり、解析中の最大メモリが約 3.3GB に達した（#42）。
-   * 実測では区切り 100 万で最大メモリが約 1.5GB だったため、約 1GB に収まる 60 万とする。
-   * OpenUtau の書き方では 5MB 近くで約 41 万（カーブの多いファイルでも約 46 万の見込み）、
-   * 最小形式の 10 万ノートで 40 万なので、ふつうのファイルは止めない
+   * 実測では区切り 100 万で最大メモリが約 1.5GB、70 万で約 1.1GB だった。
+   * OpenUtau の書き方でいちばん詰まる行（ピッチ点 `- {x: -25, y: 0, shape: io}` で区切り 1 つあたり約 8.5 バイト、
+   * カーブの値 `- 0` で約 8 バイト）だけで 5MB を埋めても約 65 万なので、
+   * OpenUtau が保存しうるファイルを止めない 70 万とする
+   * （1 ノートにピッチ点 20 個の 4.57MB のファイルで 50.5 万）
    */
-  maxSeparators: 600_000,
+  maxSeparators: 700_000,
   maxVoiceParts: 1000,
   maxNotes: 100_000,
   maxCurvePoints: 2_000_000,
@@ -214,10 +216,13 @@ const code = (c: string) => c.charCodeAt(0);
 const ALWAYS = new Set("\n,[{".split("").map(code));
 const INDICATORS = new Set("-?".split("").map(code));
 const SPACE = code(" ");
+const TAB = code("\t");
+const isBlank = (c: number) => c === SPACE || c === TAB;
 
 /**
  * 区切りの文字を数える。改行・`,`・`[`・`{` は常に数える。
- * `-`・`?` は、`- - 0` のように同じ行で「- 」「? 」の直後に続くときだけ数える
+ * `-`・`?` は、`- - 0` や `-  -  0` のように、同じ行で空白（空白・タブ、いくつでも）を挟んで
+ * 別の `-`・`?` の後に続くときだけ数える
  * （行頭の 1 つ目は改行で数えているため。`- -100` のような負の数も数えない）
  */
 export function countSeparators(text: string, stopAfter = Infinity): number {
@@ -226,14 +231,13 @@ export function countSeparators(text: string, stopAfter = Infinity): number {
     const c = text.charCodeAt(i);
     if (ALWAYS.has(c)) {
       count++;
-    } else if (
-      INDICATORS.has(c) &&
-      text.charCodeAt(i - 1) === SPACE &&
-      INDICATORS.has(text.charCodeAt(i - 2)) &&
-      (i + 1 === text.length || text.charCodeAt(i + 1) <= SPACE)
-    ) {
-      count++;
+      continue;
     }
+    if (!INDICATORS.has(c) || (i + 1 < text.length && text.charCodeAt(i + 1) > SPACE)) continue;
+    // 直前の空白の並びを読み飛ばす。並びは重ならないため、全体でも文字数に比例する手間で済む
+    let j = i - 1;
+    while (j >= 0 && isBlank(text.charCodeAt(j))) j--;
+    if (j < i - 1 && j >= 0 && INDICATORS.has(text.charCodeAt(j))) count++;
   }
   return count;
 }

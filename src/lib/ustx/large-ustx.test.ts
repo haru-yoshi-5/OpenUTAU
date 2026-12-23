@@ -91,6 +91,11 @@ describe("件数の上限", () => {
     // 同じ行で続く 2 つ目以降は、入れ子の値になるので数える
     expect(countSeparators("- - - 0")).toBe(2);
     expect(countSeparators("? ? a")).toBe(1);
+    // 間の空白がいくつでも、タブでも数える（すり抜けを防ぐ）
+    expect(countSeparators("-  -    - 0")).toBe(2);
+    expect(countSeparators("-\t- 0")).toBe(1);
+    // 行末の「-」は次の行の値を持つだけなので、改行で数えた分のほかには数えない
+    expect(countSeparators("-\n- 0")).toBe(1);
   });
 
   it("値を詰めて書いたファイルは、5MB 未満でも解析する前に拒否する", () => {

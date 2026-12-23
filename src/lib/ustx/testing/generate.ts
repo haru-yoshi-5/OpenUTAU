@@ -10,6 +10,8 @@ export interface GeneratedPart {
   notes: number;
   /** ノートの開始位置の間隔（tick）。既定は 4 分音符（480） */
   spacing?: number;
+  /** 1 ノートあたりのピッチ点の数（openutau 形式のみ。既定は 2） */
+  pitchPoints?: number;
   /** PITD カーブの点の数（0 ならカーブを持たない） */
   curvePoints?: number;
   /**
@@ -66,6 +68,11 @@ export function generateUstx({ parts, style = "openutau", tempos = 1 }: Generate
   lines.push("voice_parts:");
   parts.forEach((part, partIndex) => {
     const spacing = part.spacing ?? 480;
+    // ピッチ点は -25 tick から 50 tick 間隔で置く（既定の 2 点なら -25 と 25）
+    const pitchLines = Array.from(
+      { length: part.pitchPoints ?? 2 },
+      (_, k) => `      - {x: ${k * 50 - 25}, y: 0, shape: io}`,
+    );
     lines.push(
       `- duration: ${part.notes * spacing}`,
       `  name: パート${partIndex + 1}`,
@@ -89,8 +96,7 @@ export function generateUstx({ parts, style = "openutau", tempos = 1 }: Generate
         `    lyric: ${lyric}`,
         "    pitch:",
         "      data:",
-        "      - {x: -25, y: 0, shape: io}",
-        "      - {x: 25, y: 0, shape: io}",
+        ...pitchLines,
         "      snap_first: true",
         // 一部のノートにだけビブラートを付け、ピッチ計算でビブラートの分も通るようにする
         `    vibrato: {length: ${i % 4 === 0 ? 50 : 0}, period: 175, depth: 25, in: 10, out: 10, shift: 0, drift: 0, vol_link: 0}`,
