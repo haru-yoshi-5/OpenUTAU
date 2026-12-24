@@ -21,7 +21,7 @@ import { detectUnsupported } from "../../lib/ustx/unsupported";
 import { PRESETS } from "../../lib/tuning/presets";
 import { useEditStore } from "../../stores/edit-store";
 import { usePresetStore } from "../../stores/preset-store";
-import { type RoundTripStatus, useProjectStore } from "../../stores/project-store";
+import { useProjectStore } from "../../stores/project-store";
 import { selectedNotesIn, useSelectionStore } from "../../stores/selection-store";
 import { useViewStore } from "../../stores/view-store";
 import { buildPresetChanges, candidateTickRanges, withCandidate } from "../presets/candidate";
@@ -57,7 +57,7 @@ export function Viewer() {
   const { loadFile, loadSample, close } = useProjectStore.getState();
 
   if (load.status === "loaded") {
-    return <LoadedRoot loaded={load.loaded} roundTrip={load.roundTrip} onClose={close} />;
+    return <LoadedRoot loaded={load.loaded} onClose={close} />;
   }
 
   return (
@@ -79,14 +79,13 @@ export function Viewer() {
 
 interface LoadedProps {
   loaded: LoadedUstx;
-  roundTrip: RoundTripStatus;
 }
 
 /**
  * 読み込み後の画面の外枠。編集を失わないための処理（破棄の確認・ページ離脱の警告）は、
  * 表示でエラーが起きても働くよう、ErrorBoundary の外に置く
  */
-function LoadedRoot({ loaded, roundTrip, onClose }: LoadedProps & { onClose: () => void }) {
+function LoadedRoot({ loaded, onClose }: LoadedProps & { onClose: () => void }) {
   const editCount = useEditStore((s) => s.edits.size);
   const canUndo = useEditStore((s) => s.undoStack.length > 0);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -108,7 +107,7 @@ function LoadedRoot({ loaded, roundTrip, onClose }: LoadedProps & { onClose: () 
     if (hasEdits) setConfirmingDiscard(true);
     else onClose();
   };
-  const canExportEdits = hasEdits && loaded.exportable && roundTrip.ok;
+  const canExportEdits = hasEdits && loaded.exportable;
 
   return (
     <>
@@ -120,7 +119,7 @@ function LoadedRoot({ loaded, roundTrip, onClose }: LoadedProps & { onClose: () 
         }
         exportErrorMessage={exportErrorMessage}
       >
-        <LoadedView loaded={loaded} roundTrip={roundTrip} onDiscard={requestDiscard} />
+        <LoadedView loaded={loaded} onDiscard={requestDiscard} />
       </RenderErrorBoundary>
       <DiscardDialog
         open={confirmingDiscard}
@@ -135,7 +134,7 @@ function LoadedRoot({ loaded, roundTrip, onClose }: LoadedProps & { onClose: () 
   );
 }
 
-function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard: () => void }) {
+function LoadedView({ loaded, onDiscard }: LoadedProps & { onDiscard: () => void }) {
   const original = loaded.project;
   const partIndex = useProjectStore((s) => s.partIndex);
   const { selectPart } = useProjectStore.getState();
@@ -286,7 +285,7 @@ function LoadedView({ loaded, roundTrip, onDiscard }: LoadedProps & { onDiscard:
             <p className="mt-1">これらのデータは書き出し時もそのまま保持されます。</p>
           </Alert>
         )}
-        <ExportPanel loaded={loaded} roundTrip={roundTrip} />
+        <ExportPanel loaded={loaded} />
       </Card>
 
       <Card

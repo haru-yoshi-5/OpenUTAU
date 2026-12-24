@@ -1,6 +1,6 @@
-import { type Document, isMap, YAMLSeq } from "yaml";
+import { type Document, isMap, isSeq, type YAMLMap, YAMLSeq } from "yaml";
 import { isDeepStrictEqual } from "./deep-equal";
-import { exportUnchanged, serializeVerified } from "./export";
+import { assertExportable, assertRoundTrip, exportUnchanged, serializeDocument } from "./export";
 import type { LoadedUstx, Note, Project } from "./load";
 import { invalidEdit, normalizePitch, normalizeVibrato } from "./normalize";
 import type { RawNote, Vibrato } from "./types";
@@ -105,45 +105,82 @@ export function applyEditsToProject(project: Project, edits: EditMap): Project {
   return changed ? { ...project, voiceParts } : project;
 }
 
-const notePath = (key: NoteKey) => {
-  const { partIndex, noteIndex } = parseNoteKey(key);
-  return ["voice_parts", partIndex, "notes", noteIndex] as const;
-};
+interface PatchedNote {
+  seq: YAMLSeq;
+  index: number;
+  original: YAMLMap;
+  patched: YAMLMap;
+}
 
-/** 差分を YAML 文書へ当てる。OpenUtau と同じく、ピッチ点とビブラートはフロー形式で書く */
-function applyEditsToDocument(doc: Document, edits: EditMap): void {
+/** 1 つのノートの複製に差分を当てる。OpenUtau と同じく、ピッチ点とビブラートはフロー形式で書く */
+function patchNoteMap(doc: Document, original: YAMLMap, edit: NoteEdit): YAMLMap {
+  // YAMLMap.clone() の型定義は親クラスの Collection だが、実体は YAMLMap
+  const note = original.clone() as YAMLMap;
+  if (edit.pitch) {
+    // シーケンス自体はブロック形式、各点は「{x: -25, y: 0, shape: io}」のフロー形式にする
+    const data = new YAMLSeq();
+    data.items = edit.pitch.data.map((point) => doc.createNode(point, { flow: true }));
+    const pitchNode = note.get("pitch", true);
+    if (isMap(pitchNode)) {
+      pitchNode.set("data", data);
+      pitchNode.set("snap_first", edit.pitch.snap_first);
+    } else {
+      note.set("pitch", doc.createNode({ data, snap_first: edit.pitch.snap_first }));
+    }
+  }
+  if (edit.vibrato) {
+    const vibratoNode = note.get("vibrato", true);
+    if (isMap(vibratoNode)) {
+      // 既存のノードの値だけを差し替え、キーの順序と書式（フロー形式）を保つ
+      for (const [name, value] of Object.entries(edit.vibrato)) vibratoNode.set(name, value);
+    } else {
+      note.set("vibrato", doc.createNode(edit.vibrato, { flow: true }));
+    }
+  }
+  return note;
+}
+
+/**
+ * 編集対象のノートだけを複製して差し替える準備をする。
+ * 文書全体（doc.clone）を複製すると大規模 USTX で数秒・数百 MB 消費するため、
+ * 変更のあるノートだけを複製し、シリアライズ後に元のノードへ戻す。
+ */
+function preparePatchedNotes(doc: Document, edits: EditMap): PatchedNote[] {
+  const patches: PatchedNote[] = [];
   for (const [key, edit] of edits) {
-    const path = notePath(key);
-    if (!isMap(doc.getIn(path, true))) {
+    const { partIndex, noteIndex } = parseNoteKey(key);
+    const notesSeq = doc.getIn(["voice_parts", partIndex, "notes"], true);
+    const noteNode = isSeq(notesSeq) ? notesSeq.items[noteIndex] : undefined;
+    if (!isSeq(notesSeq) || !isMap(noteNode)) {
       invalidEdit("編集対象のノートが見つかりません。", key);
     }
-    if (edit.pitch) {
-      // シーケンス自体はブロック形式、各点は「{x: -25, y: 0, shape: io}」のフロー形式にする
-      const data = new YAMLSeq();
-      data.items = edit.pitch.data.map((point) => doc.createNode(point, { flow: true }));
-      const pitchNode = doc.getIn([...path, "pitch"], true);
-      if (isMap(pitchNode)) {
-        pitchNode.set("data", data);
-        pitchNode.set("snap_first", edit.pitch.snap_first);
-      } else {
-        doc.setIn([...path, "pitch"], doc.createNode({ data, snap_first: edit.pitch.snap_first }));
-      }
-    }
-    if (edit.vibrato) {
-      const vibratoNode = doc.getIn([...path, "vibrato"], true);
-      if (isMap(vibratoNode)) {
-        // 既存のノードの値だけを差し替え、キーの順序と書式（フロー形式）を保つ
-        for (const [name, value] of Object.entries(edit.vibrato)) vibratoNode.set(name, value);
-      } else {
-        doc.setIn([...path, "vibrato"], doc.createNode(edit.vibrato, { flow: true }));
-      }
-    }
+    patches.push({
+      seq: notesSeq,
+      index: noteIndex,
+      original: noteNode,
+      patched: patchNoteMap(doc, noteNode, edit),
+    });
+  }
+  return patches;
+}
+
+/** 編集対象のノートだけを一時的に差し替えて処理を実行し、完了後（例外時も含む）に必ず元へ戻す */
+function withPatchedNotes<T>(patches: readonly PatchedNote[], fn: () => T): T {
+  for (const p of patches) p.seq.items[p.index] = p.patched;
+  try {
+    return fn();
+  } finally {
+    for (const p of patches) p.seq.items[p.index] = p.original;
   }
 }
 
-/** 再読み込み後に一致すべきデータ（元データに差分を当てたもの）を作る */
+/**
+ * 再読み込み後に一致すべきデータ（元データに差分を当てたもの）を作る。
+ * data は doc.toJS() が返した新しいオブジェクトを想定し、大規模 USTX でのメモリ浪費を避けるため
+ * structuredClone は行わずに該当ノートだけを差し替える。
+ */
 function applyEditsToData(data: unknown, edits: EditMap): unknown {
-  const root = structuredClone(data) as {
+  const root = data as {
     voice_parts: { notes: Record<string, unknown>[] }[];
   };
   for (const [key, edit] of edits) {
@@ -172,12 +209,13 @@ export function editedFileName(fileName: string): string {
  */
 export function exportEdited(loaded: LoadedUstx, edits: EditMap): Uint8Array {
   if (edits.size === 0) return exportUnchanged(loaded);
+  assertExportable(loaded);
   const normalized = new Map([...edits].map(([key, edit]) => [key, normalizeEdit(edit)]));
-  // clone() の戻り値の型は Parsed ではなくなるが、中身は読み込んだ文書の複製で構造は同じ
-  const doc = loaded.doc.clone() as Document.Parsed;
-  applyEditsToDocument(doc, normalized);
+  const patches = preparePatchedNotes(loaded.doc, normalized);
+  const bytes = withPatchedNotes(patches, () => serializeDocument(loaded));
   const expected = applyEditsToData(loaded.doc.toJS({ maxAliasCount: 0 }), normalized);
-  return serializeVerified({ ...loaded, doc }, expected);
+  assertRoundTrip({ data: expected, versionRaw: loaded.project.version.raw }, bytes);
+  return bytes;
 }
 
 /**

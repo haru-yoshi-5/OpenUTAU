@@ -219,6 +219,24 @@ describe("exportEdited", () => {
       UstxError,
     );
   });
+
+  it("書き出し後も元の YAML 文書（loaded.doc）は書き換わらない", () => {
+    const loaded = load();
+    const before = loaded.doc.toJS();
+    exportEdited(loaded, edits([[noteKey(0, 1), { vibrato: vibrato({ length: 60, depth: 40 }) }]]));
+    expect(loaded.doc.toJS()).toEqual(before);
+    // 書き出しに失敗しても元の文書は変わらない
+    expect(() =>
+      exportEdited(
+        loaded,
+        edits([
+          [noteKey(0, 0), { vibrato: vibrato({ length: 50 }) }],
+          [noteKey(0, 999), { vibrato: vibrato({ length: 50 }) }],
+        ]),
+      ),
+    ).toThrow(UstxError);
+    expect(loaded.doc.toJS()).toEqual(before);
+  });
 });
 
 describe("pruneEdit", () => {

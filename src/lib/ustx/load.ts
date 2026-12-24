@@ -2,13 +2,13 @@ import {
   type Document,
   type DocumentOptions,
   isAlias,
-  isCollection,
   isMap,
+  isPair,
   isScalar,
+  isSeq,
   type ParseOptions,
   parseAllDocuments,
   type SchemaOptions,
-  visit,
 } from "yaml";
 import type { z } from "zod";
 import { UstxError } from "./errors";
@@ -30,8 +30,24 @@ import {
 } from "./version";
 
 export const LIMITS = {
-  /** 一般的な USTX は数 MB 以内。巨大ファイルによるブラウザの停止を防ぐ */
-  maxFileBytes: 20 * 1024 * 1024,
+  /**
+   * 一般的な USTX は数 MB 以内（OpenUtau の書き方で 1 ノート約 370 バイト、5MB で約 1.4 万ノート）。
+   * 実測（#42）では、読み込み中の最大メモリが 5.7MB で約 1.2GB、12MB で約 2.7GB、16.6MB で約 3.4GB だった。
+   * メモリの少ない PC でもタブが落ちないよう、最大メモリが約 1GB に収まる 5MB を上限にする
+   */
+  maxFileBytes: 5 * 1024 * 1024,
+  /**
+   * 解析の前に数える区切りの文字（数え方は countSeparators）の数の上限。
+   * YAML の値を増やすにはどれかが必要なため、値の数のおおよその上限になる。
+   * 件数の上限は解析のあとに確かめるため、`[0,0,0,…]` のように詰めて書くと、5MB 未満でも
+   * 値が約 240 万個になり、解析中の最大メモリが約 3.3GB に達した（#42）。
+   * 実測では区切り 100 万で最大メモリが約 1.5GB、70 万で約 1.1GB だった。
+   * OpenUtau の書き方でいちばん詰まる行（ピッチ点 `- {x: -25, y: 0, shape: io}` で区切り 1 つあたり約 8.5 バイト、
+   * カーブの値 `- 0` で約 8 バイト）だけで 5MB を埋めても約 65 万なので、
+   * OpenUtau が保存しうるファイルを止めない 70 万とする
+   * （1 ノートにピッチ点 20 個の 4.57MB のファイルで 50.5 万）
+   */
+  maxSeparators: 700_000,
   maxVoiceParts: 1000,
   maxNotes: 100_000,
   maxCurvePoints: 2_000_000,
@@ -153,6 +169,7 @@ export function decodeUtf8(bytes: Uint8Array): {
 export function loadUstx(fileName: string, bytes: Uint8Array): LoadedUstx {
   validateFileMeta(fileName, bytes.byteLength);
   const { text, hasBom } = decodeUtf8(bytes);
+  assertSeparatorCount(text);
   const doc = parseSafeDocument(text);
   const warnings: string[] = [];
   let exportable = true;
@@ -195,6 +212,50 @@ export function loadUstx(fileName: string, bytes: Uint8Array): LoadedUstx {
   };
 }
 
+const code = (c: string) => c.charCodeAt(0);
+const ALWAYS = new Set("\n,[{".split("").map(code));
+const INDICATORS = new Set("-?".split("").map(code));
+const SPACE = code(" ");
+const TAB = code("\t");
+const isBlank = (c: number) => c === SPACE || c === TAB;
+
+/**
+ * 区切りの文字を数える。改行・`,`・`[`・`{` は常に数える。
+ * `-`・`?` は、`- - 0` や `-  -  0` のように、同じ行で空白（空白・タブ、いくつでも）を挟んで
+ * 別の `-`・`?` の後に続くときだけ数える
+ * （行頭の 1 つ目は改行で数えているため。`- -100` のような負の数も数えない）
+ */
+export function countSeparators(text: string, stopAfter = Infinity): number {
+  let count = 0;
+  for (let i = 0; i < text.length && count <= stopAfter; i++) {
+    const c = text.charCodeAt(i);
+    if (ALWAYS.has(c)) {
+      count++;
+      continue;
+    }
+    if (!INDICATORS.has(c) || (i + 1 < text.length && text.charCodeAt(i + 1) > SPACE)) continue;
+    // 直前の空白の並びを読み飛ばす。並びは重ならないため、全体でも文字数に比例する手間で済む
+    let j = i - 1;
+    while (j >= 0 && isBlank(text.charCodeAt(j))) j--;
+    if (j < i - 1 && j >= 0 && INDICATORS.has(text.charCodeAt(j))) count++;
+  }
+  return count;
+}
+
+/**
+ * 区切りの文字の数が上限を超えていれば、解析する前に拒否する。
+ * 解析は値の数に比例してメモリを使うため、件数の確認（解析後）より前に止める
+ */
+export function assertSeparatorCount(text: string): void {
+  if (countSeparators(text, LIMITS.maxSeparators) > LIMITS.maxSeparators) {
+    throw new UstxError(
+      "too-many-items",
+      "ファイルの中の値の数が多すぎるため読み込めませんでした。",
+      `区切りの文字（改行・カンマ・括弧など。文字列の中にあるものも数えます）が ${LIMITS.maxSeparators.toLocaleString("ja-JP")} 個を超えています。`,
+    );
+  }
+}
+
 /** YAML を解析し、USTX として不正・危険な構造を拒否する */
 export function parseSafeDocument(text: string): Document.Parsed {
   const docs = parseAllDocuments(text, YAML_OPTIONS);
@@ -215,22 +276,56 @@ export function parseSafeDocument(text: string): Document.Parsed {
       doc.errors[0].message,
     );
   }
-  visit(doc, (_key, node) => {
-    if (isAlias(node) || ((isCollection(node) || isScalar(node)) && node.anchor)) {
+  assertSafeAst(doc.contents);
+  return doc;
+}
+
+/**
+ * AST 全体を走査し、エイリアス・アンカー・許可されていないタグを拒否する。
+ * yaml の汎用 visit より高速に動き、明示的なスタックで深いネストでも溢れないようにする
+ */
+function assertSafeAst(root: unknown): void {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object") continue;
+    if (isAlias(node)) {
       throw new UstxError(
         "forbidden-alias",
         "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
       );
     }
-    if ((isCollection(node) || isScalar(node)) && node.tag && !ALLOWED_TAGS.has(node.tag)) {
-      throw new UstxError(
-        "forbidden-tag",
-        "許可されていない YAML タグが含まれています。",
-        node.tag,
-      );
+    if (isScalar(node)) {
+      assertSafeNode(node);
+      continue;
     }
-  });
-  return doc;
+    if (isMap(node)) {
+      assertSafeNode(node);
+      for (const pair of node.items) {
+        if (isPair(pair)) {
+          stack.push(pair.key, pair.value);
+        }
+      }
+      continue;
+    }
+    if (isSeq(node)) {
+      assertSafeNode(node);
+      for (const item of node.items) stack.push(item);
+    }
+  }
+}
+
+/** アンカーと、許可されていないタグを拒否する（スカラー・マップ・列で共通） */
+function assertSafeNode(node: { anchor?: string; tag?: string }): void {
+  if (node.anchor) {
+    throw new UstxError(
+      "forbidden-alias",
+      "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
+    );
+  }
+  if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
+    throw new UstxError("forbidden-tag", "許可されていない YAML タグが含まれています。", node.tag);
+  }
 }
 
 export function readVersion(doc: Document.Parsed, text: string): UstxVersion {

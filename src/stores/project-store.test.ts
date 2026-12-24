@@ -16,13 +16,13 @@ const store = useProjectStore;
 describe("useProjectStore", () => {
   beforeEach(() => store.getState().close());
 
-  it("読み込みに成功すると loaded になり、互換性チェックが通る", async () => {
+  it("読み込みに成功すると loaded になり、書き出し可能な状態になる", async () => {
     await store.getState().loadBytes("demo.ustx", async () => demoBytes);
     const { load, partIndex } = store.getState();
     expect(load.status).toBe("loaded");
     if (load.status !== "loaded") return;
     expect(load.loaded.project.voiceParts).toHaveLength(2);
-    expect(load.roundTrip).toEqual({ ok: true });
+    expect(load.loaded.exportable).toBe(true);
     expect(partIndex).toBe(0);
   });
 

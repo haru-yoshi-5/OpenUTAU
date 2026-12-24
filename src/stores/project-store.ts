@@ -1,20 +1,16 @@
 import { create } from "zustand";
 import { UstxError } from "../lib/ustx/errors";
-import { serializeVerified } from "../lib/ustx/export";
 import { LIMITS, type LoadedUstx, loadUstx, validateFileMeta } from "../lib/ustx/load";
 import { useAiSuggestionStore } from "./ai-suggestion-store";
 import { useEditStore } from "./edit-store";
 import { usePresetStore } from "./preset-store";
 import { useSelectionStore } from "./selection-store";
 
-/** 読み込み直後に行う、再シリアライズの互換性チェック結果 */
-export type RoundTripStatus = { ok: true } | { ok: false; message: string };
-
 export type LoadState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string; detail?: string }
-  | { status: "loaded"; loaded: LoadedUstx; roundTrip: RoundTripStatus };
+  | { status: "loaded"; loaded: LoadedUstx };
 
 interface ProjectState {
   load: LoadState;
@@ -30,20 +26,6 @@ interface ProjectState {
 
 export const SAMPLE_FILE_NAME = "demo.ustx";
 const sampleUrl = () => `${import.meta.env?.BASE_URL ?? "/"}samples/${SAMPLE_FILE_NAME}`;
-
-export function checkRoundTrip(loaded: LoadedUstx): RoundTripStatus {
-  if (!loaded.exportable) return { ok: false, message: "この形式は書き出し対象外です。" };
-  try {
-    serializeVerified(loaded);
-    return { ok: true };
-  } catch (e) {
-    const detail = e instanceof UstxError && e.detail ? `（${e.detail}）` : "";
-    return {
-      ok: false,
-      message: `元データとの不一致を検出したため、編集後の書き出しは停止されます${detail}。`,
-    };
-  }
-}
 
 function toErrorState(e: unknown): LoadState {
   if (e instanceof UstxError) return { status: "error", message: e.message, detail: e.detail };
@@ -68,13 +50,14 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (request !== latestRequest) return;
       const loaded = loadUstx(fileName, bytes);
-      const roundTrip = checkRoundTrip(loaded);
       if (request !== latestRequest) return;
+      // 往復検証（再シリアライズ＋再解析）は大きいファイルで読み込みを 2 倍以上重くするため、
+      // 無変更書き出しでは不要なここではなく、編集版を書き出すとき（exportEdited）に行う。
       // 差分は読み込んだファイルのノート番号に結び付くため、別のファイルに持ち越さない
       useEditStore.getState().reset(loaded.project);
       useSelectionStore.getState().clear();
       usePresetStore.getState().reset();
-      set({ load: { status: "loaded", loaded, roundTrip }, partIndex: 0 });
+      set({ load: { status: "loaded", loaded }, partIndex: 0 });
     } catch (e) {
       if (request !== latestRequest) return;
       set({ load: toErrorState(e) });
