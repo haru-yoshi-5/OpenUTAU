@@ -1,4 +1,4 @@
-import { Download, Info, ShieldAlert } from "lucide-react";
+import { Download, Info, Loader2, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { downloadBytes } from "../../lib/download";
@@ -18,16 +18,27 @@ export function ExportPanel({ loaded }: ExportPanelProps) {
   const [failure, setFailure] = useState<{ message: string; edits: EditMap } | null>(null);
   const error = failure?.edits === edits ? failure.message : null;
   const hasEdits = edits.size > 0;
+  const [busy, setBusy] = useState(false);
 
   const download = (mode: "edited" | "original") => {
+    if (busy) return;
     setFailure(null);
-    try {
-      if (mode === "edited") downloadEdited(loaded, edits);
-      else downloadBytes(exportUnchanged(loaded), loaded.fileName);
-    } catch (e) {
-      setFailure({ message: exportErrorMessage(e), edits });
-    }
+    setBusy(true);
+    // 書き出しは同期的で、大きなファイルでは数秒かかる。先に「書き出しています…」を描いてから始める
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        try {
+          if (mode === "edited") downloadEdited(loaded, edits);
+          else downloadBytes(exportUnchanged(loaded), loaded.fileName);
+        } catch (e) {
+          setFailure({ message: exportErrorMessage(e), edits });
+        } finally {
+          setBusy(false);
+        }
+      }, 0),
+    );
   };
+  const icon = busy ? <Loader2 aria-hidden className="animate-spin" /> : <Download aria-hidden />;
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -50,20 +61,21 @@ export function ExportPanel({ loaded }: ExportPanelProps) {
       <div className="flex flex-col items-start gap-1 sm:items-end">
         <div className="flex flex-wrap gap-2 sm:justify-end">
           {hasEdits && (
-            <Button onClick={() => download("edited")} disabled={!loaded.exportable}>
-              <Download aria-hidden />
+            <Button onClick={() => download("edited")} disabled={!loaded.exportable || busy}>
+              {icon}
               編集を反映して書き出す
             </Button>
           )}
           <Button
             variant="outline"
             onClick={() => download("original")}
-            disabled={!loaded.exportable}
+            disabled={!loaded.exportable || busy}
           >
-            <Download aria-hidden />
+            {icon}
             {hasEdits ? "元のまま書き出す" : "USTX を書き出す（無変更）"}
           </Button>
         </div>
+        {busy && <output className="text-xs text-muted-foreground">書き出しています…</output>}
         {hasEdits && (
           <p className="text-xs text-muted-foreground">
             編集版は「{editedFileName(loaded.fileName)}」として保存します。

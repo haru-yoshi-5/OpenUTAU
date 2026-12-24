@@ -251,7 +251,7 @@ export function assertSeparatorCount(text: string): void {
     throw new UstxError(
       "too-many-items",
       "ファイルの中の値の数が多すぎるため読み込めませんでした。",
-      `区切りの文字が ${LIMITS.maxSeparators.toLocaleString("ja-JP")} 個を超えています。`,
+      `区切りの文字（改行・カンマ・括弧など。文字列の中にあるものも数えます）が ${LIMITS.maxSeparators.toLocaleString("ja-JP")} 個を超えています。`,
     );
   }
 }
@@ -296,35 +296,11 @@ function assertSafeAst(root: unknown): void {
       );
     }
     if (isScalar(node)) {
-      if (node.anchor) {
-        throw new UstxError(
-          "forbidden-alias",
-          "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
-        );
-      }
-      if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
-        throw new UstxError(
-          "forbidden-tag",
-          "許可されていない YAML タグが含まれています。",
-          node.tag,
-        );
-      }
+      assertSafeNode(node);
       continue;
     }
     if (isMap(node)) {
-      if (node.anchor) {
-        throw new UstxError(
-          "forbidden-alias",
-          "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
-        );
-      }
-      if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
-        throw new UstxError(
-          "forbidden-tag",
-          "許可されていない YAML タグが含まれています。",
-          node.tag,
-        );
-      }
+      assertSafeNode(node);
       for (const pair of node.items) {
         if (isPair(pair)) {
           stack.push(pair.key, pair.value);
@@ -333,21 +309,22 @@ function assertSafeAst(root: unknown): void {
       continue;
     }
     if (isSeq(node)) {
-      if (node.anchor) {
-        throw new UstxError(
-          "forbidden-alias",
-          "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
-        );
-      }
-      if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
-        throw new UstxError(
-          "forbidden-tag",
-          "許可されていない YAML タグが含まれています。",
-          node.tag,
-        );
-      }
+      assertSafeNode(node);
       for (const item of node.items) stack.push(item);
     }
+  }
+}
+
+/** アンカーと、許可されていないタグを拒否する（スカラー・マップ・列で共通） */
+function assertSafeNode(node: { anchor?: string; tag?: string }): void {
+  if (node.anchor) {
+    throw new UstxError(
+      "forbidden-alias",
+      "アンカー・エイリアスを含む YAML には対応していません（OpenUtau は出力しない形式です）。",
+    );
+  }
+  if (node.tag && !ALLOWED_TAGS.has(node.tag)) {
+    throw new UstxError("forbidden-tag", "許可されていない YAML タグが含まれています。", node.tag);
   }
 }
 

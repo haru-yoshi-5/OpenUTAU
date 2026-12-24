@@ -117,7 +117,14 @@ interface Breakdown {
 const breakdowns: Breakdown[] = [];
 const MB = 1024 * 1024;
 const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
-const gc = () => (globalThis as { gc?: () => void }).gc?.();
+/** gc が使えないと保持メモリの値が狂うため、黙って進めずに失敗させる（--expose-gc が必要） */
+const gc = () => {
+  const fn = (globalThis as { gc?: () => void }).gc;
+  if (typeof fn !== "function") {
+    throw new Error("gc が使えません。npm run measure（--expose-gc 付き）で実行してください。");
+  }
+  fn();
+};
 const heapUsed = () => {
   gc();
   return process.memoryUsage().heapUsed;
